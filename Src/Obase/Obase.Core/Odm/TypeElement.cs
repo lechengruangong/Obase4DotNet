@@ -210,6 +210,13 @@ namespace Obase.Core.Odm
                 //禁用延迟加载（防止延迟加载期间内部访问属性又开始加载，造成死循环）
                 inter1.ForbidLazyLoading();
 
+            //如果传入的value为null 则直接调用SetValue设置为null
+            if (value == null)
+            {
+                _valueSetter.SetValue(targetObj, null);
+                return;
+            }
+
             //前置过滤，如果value实现了IEnumerable或IEnumerable<>，调用另一重载。
             var valueType = value.GetType();
             if (valueType != typeof(string) && valueType.GetInterface("IEnumerable") != null)
