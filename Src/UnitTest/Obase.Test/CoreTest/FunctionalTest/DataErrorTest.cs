@@ -3,6 +3,7 @@ using System.Linq;
 using Obase.Core;
 using Obase.Providers.Sql;
 using Obase.Test.Configuration;
+using Obase.Test.Domain.Association;
 using Obase.Test.Domain.Functional.DataError;
 
 namespace Obase.Test.CoreTest.FunctionalTest;
@@ -13,6 +14,11 @@ namespace Obase.Test.CoreTest.FunctionalTest;
 [TestFixture]
 public class DataErrorTest
 {
+    /// <summary>
+    ///     不存在的学校标识 用于构造外键指向不存在数据的数据错误场景
+    /// </summary>
+    private const long NotExistSchoolId = 999999L;
+
     /// <summary>
     ///     构造实例 为上下文赋值
     /// </summary>
@@ -25,6 +31,7 @@ public class DataErrorTest
             //清理可能的冗余数据
             context.CreateSet<DataErrorStudent>().Delete(p => p.StudentId >= 0);
             context.CreateSet<DataErrorStudentInfo>().Delete(p => p.StudentInfoId >= 0);
+            context.CreateSet<Class>().Delete(p => p.SchoolId == NotExistSchoolId);
 
             //加入测试数据
             var stu = new DataErrorStudent
@@ -46,6 +53,13 @@ public class DataErrorTest
                 context.Attach(studentInfo);
             }
 
+            //添加一个班级 其学校标识在数据库中不存在 用于测试包含不存在的关联引用时的查询
+            context.Attach(new Class
+            {
+                Name = "数据错误的班级",
+                SchoolId = NotExistSchoolId
+            });
+
             context.SaveChanges();
         }
     }
@@ -62,6 +76,7 @@ public class DataErrorTest
             //清理可能的冗余数据
             context.CreateSet<DataErrorStudent>().Delete(p => p.StudentId >= 0);
             context.CreateSet<DataErrorStudentInfo>().Delete(p => p.StudentInfoId >= 0);
+            context.CreateSet<Class>().Delete(p => p.SchoolId == NotExistSchoolId);
         }
     }
 
@@ -130,5 +145,17 @@ public class DataErrorTest
 
         Assert.That(exception2, Is.Not.Null);
         Assert.That(exception2.Message, Contains.Substring("发生了伴随关联保存错误:已建立了伴随关联,但参与该关联的关联端对象中存在没有附加到上下文的对象,请检查以下类型的新对象有没有正确的附加:DataErrorStudentInfo."));
+
+        //关联引用的外键指向一个不存在的数据 查询时包含该关联引用
+        context = ContextUtils.CreateContext(dataSource);
+        //查询学校标识在数据库中不存在的班级 并包含学校引用
+        var @class = context.CreateSet<Class>()
+            .Include(p => p.School)
+            .FirstOrDefault(p => p.SchoolId == NotExistSchoolId);
+        //班级本身能查到
+        Assert.That(@class, Is.Not.Null);
+        Assert.That(@class.SchoolId, Is.EqualTo(NotExistSchoolId));
+        //学校标识在数据库中不存在 关联引用应为null 而不是抛出异常
+        Assert.That(@class.School, Is.Null);
     }
 }
