@@ -214,23 +214,20 @@ namespace Obase.Core.Odm
             if (value == null)
             {
                 _valueSetter.SetValue(targetObj, null);
-                //启用延迟加载
-                if (targetObj is IIntervene inter)
-                    inter.EnableLazyLoading();
-
-                return;
-            }
-
-            //前置过滤，如果value实现了IEnumerable或IEnumerable<>，调用另一重载。
-            var valueType = value.GetType();
-            if (valueType != typeof(string) && valueType.GetInterface("IEnumerable") != null)
-            {
-                var iEnumerableValue = (IEnumerable)value;
-                SetValue(targetObj, iEnumerableValue);
             }
             else
             {
-                _valueSetter.SetValue(targetObj, value);
+                //前置过滤，如果value实现了IEnumerable或IEnumerable<>，调用另一重载。
+                var valueType = value.GetType();
+                if (valueType != typeof(string) && valueType.GetInterface("IEnumerable") != null)
+                {
+                    var iEnumerableValue = (IEnumerable)value;
+                    SetValue(targetObj, iEnumerableValue);
+                }
+                else
+                {
+                    _valueSetter.SetValue(targetObj, value);
+                }
             }
 
             if (targetObj is IIntervene inter2)
