@@ -214,6 +214,10 @@ namespace Obase.Core.Odm
             if (value == null)
             {
                 _valueSetter.SetValue(targetObj, null);
+                //启用延迟加载
+                if (targetObj is IIntervene inter)
+                    inter.EnableLazyLoading();
+
                 return;
             }
 
