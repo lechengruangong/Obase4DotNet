@@ -76,7 +76,9 @@ public class SimpleTypeEnumerableTest
     {
         var context = ContextUtils.CreateContext(dataSource);
         //累加成字符串: 开头是Start 而后是每个对象的string属性+,
-        var aggregateString = context.CreateSet<JavaBean>().Aggregate("Start!", (s, p) => $"{s} {p.String},");
+        //按IntNumber排序 保证累加顺序与插入顺序一致(数据源不保证行的物理顺序,更新过的行可能被移动到末尾)
+        var aggregateString = context.CreateSet<JavaBean>().OrderBy(p => p.IntNumber)
+            .Aggregate("Start!", (s, p) => $"{s} {p.String},");
 
         Assert.That(aggregateString,
             Is.EqualTo(
@@ -310,7 +312,8 @@ public class SimpleTypeEnumerableTest
     {
         var context = ContextUtils.CreateContext(dataSource);
         //获取第2个元素
-        var elementAtResult = context.CreateSet<JavaBean>().ElementAt(1);
+        //按IntNumber排序 保证取到的顺序与插入顺序一致(数据源不保证行的物理顺序,更新过的行可能被移动到末尾)
+        var elementAtResult = context.CreateSet<JavaBean>().OrderBy(p => p.IntNumber).ElementAt(1);
         //第2个元素的IntNumber为2
         Assert.That(elementAtResult, Is.Not.Null);
         Assert.That(elementAtResult.IntNumber, Is.EqualTo(2));
@@ -342,11 +345,13 @@ public class SimpleTypeEnumerableTest
         var context = ContextUtils.CreateContext(dataSource);
 
         //找出符合条件的第一个
-        var firstResult = context.CreateSet<JavaBean>().FirstOrDefault(p => p.DecimalNumber > 90);
+        //按IntNumber排序 保证取到的顺序与插入顺序一致(数据源不保证行的物理顺序,更新过的行可能被移动到末尾)
+        var firstResult = context.CreateSet<JavaBean>().OrderBy(p => p.IntNumber)
+            .FirstOrDefault(p => p.DecimalNumber > 90);
         //第一个DecimalNumber大于90的对象的IntNumber为4
         Assert.That(firstResult?.IntNumber, Is.EqualTo(4));
         //找出第一个
-        firstResult = context.CreateSet<JavaBean>().FirstOrDefault();
+        firstResult = context.CreateSet<JavaBean>().OrderBy(p => p.IntNumber).FirstOrDefault();
         //第一个对象的IntNumber为1
         Assert.That(firstResult?.IntNumber, Is.EqualTo(1));
         //找出不存在的第一个
