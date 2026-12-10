@@ -1,4 +1,4 @@
-/*
+﻿/*
 ┌──────────────────────────────────────────────────────────────┐
 │　描   述：验证器的模型与配置项快照测试
 │　作   者：Obase开发团队
@@ -9,6 +9,7 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using NUnit.Framework;
 using Obase.Core.Odm;
 using Obase.Core.Odm.Builder;
@@ -24,7 +25,7 @@ namespace Obase.Test.CoreTest.FunctionalTest
     {
         /// <summary>
         ///     合法模型
-        ///     验证通过时应提供模型和配置项快照
+        ///     验证通过时应提供模型和配置项快照 ToString 输出结构化的 JSON 摘要
         /// </summary>
         [Test]
         public void Validate_ValidModel_ExposesModelAndConfiguration()
@@ -41,11 +42,24 @@ namespace Obase.Test.CoreTest.FunctionalTest
             //两条配置项登记记录
             Assert.That(result.Configuration.Registrations.Count, Is.EqualTo(2));
             Assert.That(result.Configuration.Registrations.Select(p => p.Entry), Is.All.EqualTo("Entity"));
+
+            //ToString 输出结构化的 JSON 摘要
+            var json = JsonDocument.Parse(result.ToString()).RootElement;
+            Assert.That(json.GetProperty("isValid").GetBoolean(), Is.True);
+            Assert.That(json.GetProperty("message").GetString(), Is.Not.Empty);
+            //两个实体型 没有关联型
+            Assert.That(json.GetProperty("model").GetProperty("entityTypes").GetInt32(), Is.EqualTo(2));
+            Assert.That(json.GetProperty("model").GetProperty("associationTypes").GetInt32(), Is.EqualTo(0));
+            Assert.That(json.GetProperty("configuration").GetProperty("typeConfigurations").GetInt32(), Is.EqualTo(2));
+            Assert.That(json.GetProperty("configuration").GetProperty("duplicateImplicitAssociations").GetInt32(),
+                Is.EqualTo(0));
+            //没有问题
+            Assert.That(json.GetProperty("issues").GetArrayLength(), Is.EqualTo(0));
         }
 
         /// <summary>
         ///     非法模型
-        ///     验证未通过时模型为null 但配置项快照仍然可用
+        ///     验证未通过时模型为null 但配置项快照仍然可用 ToString 摘要报告完整性检查错误
         /// </summary>
         [Test]
         public void Validate_InvalidModel_StillExposesConfiguration()
@@ -57,52 +71,56 @@ namespace Obase.Test.CoreTest.FunctionalTest
             Assert.That(result.Configuration, Is.Not.Null);
             Assert.That(result.Configuration.TypeConfigurations.Count, Is.EqualTo(1));
             Assert.That(result.Configuration.Registrations.Count, Is.EqualTo(1));
+
+            //ToString 摘要里包含完整性检查错误 且模型为null
+            var json = JsonDocument.Parse(result.ToString()).RootElement;
+            Assert.That(json.GetProperty("isValid").GetBoolean(), Is.False);
+            Assert.That(json.GetProperty("model").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(json.GetProperty("configuration").GetProperty("typeConfigurations").GetInt32(), Is.EqualTo(1));
+            var issues = json.GetProperty("issues");
+            Assert.That(issues.GetArrayLength(), Is.GreaterThan(0));
+            Assert.That(issues[0].GetString(), Does.Contain("完整性检查未通过"));
         }
 
         /// <summary>
-        ///     同一类型被重复配置
-        ///     配置项字典只保留一个配置项 但登记记录能反映出配置了两次
+        ///     配置项快照能反映重复登记 入口覆盖与忽略冲突
+        ///     同一类型被重复配置 先用复杂类型入口再用实体型入口 以及既被忽略又被配置的情况
         /// </summary>
         [Test]
-        public void Validate_EntityConfiguredTwice_RegistrationRecorded()
+        public void Validate_ConfigurationSnapshot_ReportsDuplicateOverwriteAndIgnore()
         {
-            var result = new RepeatEntityValidator().Validate();
-
-            Assert.That(result.Configuration.Registrations.Count(p => p.Entry == "Entity"), Is.EqualTo(2));
-            Assert.That(result.Configuration.Registrations.Select(p => p.Sequence), Is.EqualTo(new[] { 1, 2 }));
+            //同一类型被重复配置 配置项字典只保留一个配置项 但登记记录能反映出配置了两次
+            var repeatResult = new RepeatEntityValidator().Validate();
+            Assert.That(repeatResult.Configuration.Registrations.Count(p => p.Entry == "Entity"), Is.EqualTo(2));
+            Assert.That(repeatResult.Configuration.Registrations.Select(p => p.Sequence), Is.EqualTo(new[] { 1, 2 }));
             //重复配置后仍然是同一个配置项
-            Assert.That(result.Configuration.TypeConfigurations.Count, Is.EqualTo(1));
-        }
+            Assert.That(repeatResult.Configuration.TypeConfigurations.Count, Is.EqualTo(1));
+            //ToString 摘要能报出重复登记
+            var repeatJson = JsonDocument.Parse(repeatResult.ToString()).RootElement;
+            Assert.That(repeatJson.GetProperty("configuration").GetProperty("registrations").GetInt32(), Is.EqualTo(2));
+            Assert.That(repeatJson.GetProperty("issues").EnumerateArray().Select(p => p.GetString()),
+                Has.Some.Contains("重复登记"));
 
-        /// <summary>
-        ///     同一类型先用复杂类型入口 再用实体型入口配置
-        ///     后写的实体型配置项会覆盖先写的复杂类型配置项 登记记录能反映入口的变化
-        /// </summary>
-        [Test]
-        public void Validate_ComplexThenEntity_RegistrationShowsOverwrite()
-        {
-            var result = new ComplexThenEntityValidator().Validate();
-
-            Assert.That(result.Configuration.Registrations.Count, Is.EqualTo(2));
-            Assert.That(result.Configuration.Registrations[0].Entry, Is.EqualTo("Complex"));
-            Assert.That(result.Configuration.Registrations[1].Entry, Is.EqualTo("Entity"));
-            Assert.That(result.Configuration.TypeConfigurations.Count, Is.EqualTo(1));
+            //同一类型先用复杂类型入口 再用实体型入口配置 后写的配置项会覆盖先写的
+            var overwriteResult = new ComplexThenEntityValidator().Validate();
+            Assert.That(overwriteResult.Configuration.Registrations.Count, Is.EqualTo(2));
+            Assert.That(overwriteResult.Configuration.Registrations[0].Entry, Is.EqualTo("Complex"));
+            Assert.That(overwriteResult.Configuration.Registrations[1].Entry, Is.EqualTo("Entity"));
+            Assert.That(overwriteResult.Configuration.TypeConfigurations.Count, Is.EqualTo(1));
             //生效的是后写的实体型配置项
-            Assert.That(result.Configuration.TypeConfigurations.Values.Single(),
+            Assert.That(overwriteResult.Configuration.TypeConfigurations.Values.Single(),
                 Is.InstanceOf<EntityTypeConfiguration<SnapshotObject>>());
-        }
 
-        /// <summary>
-        ///     类型既被忽略又被配置
-        ///     忽略类型集合与配置项字典会同时包含该类型 配置项实际不会生效
-        /// </summary>
-        [Test]
-        public void Validate_IgnoredTypeConfigured_IgnoreAndConfigurationBothVisible()
-        {
-            var result = new IgnoredAndConfiguredValidator().Validate();
-
-            Assert.That(result.Configuration.IgnoredTypes, Does.Contain(typeof(SnapshotObject)));
-            Assert.That(result.Configuration.TypeConfigurations.Keys, Does.Contain(typeof(SnapshotObject)));
+            //类型既被忽略又被配置 配置项实际不会生效
+            var ignoredResult = new IgnoredAndConfiguredValidator().Validate();
+            Assert.That(ignoredResult.Configuration.IgnoredTypes, Does.Contain(typeof(SnapshotObject)));
+            Assert.That(ignoredResult.Configuration.TypeConfigurations.Keys, Does.Contain(typeof(SnapshotObject)));
+            //ToString 摘要能报出配置被忽略覆盖
+            var ignoredJson = JsonDocument.Parse(ignoredResult.ToString()).RootElement;
+            Assert.That(ignoredJson.GetProperty("configuration").GetProperty("ignoredAndConfigured").GetInt32(),
+                Is.EqualTo(1));
+            Assert.That(ignoredJson.GetProperty("issues").EnumerateArray().Select(p => p.GetString()),
+                Has.Some.Contains("配置被忽略覆盖"));
         }
 
         /// <summary>
@@ -132,6 +150,14 @@ namespace Obase.Test.CoreTest.FunctionalTest
             //两个关联型中 一个被两处引用元素使用 另一个是孤儿
             Assert.That(usedTypes.Count(p => p == associationTypes[0]), Is.EqualTo(0));
             Assert.That(usedTypes.Count(p => p == associationTypes[1]), Is.EqualTo(2));
+
+            //ToString 摘要能报出隐式关联重复与孤儿关联型
+            var json = JsonDocument.Parse(result.ToString()).RootElement;
+            Assert.That(json.GetProperty("configuration").GetProperty("duplicateImplicitAssociations").GetInt32(),
+                Is.EqualTo(1));
+            var issues = json.GetProperty("issues").EnumerateArray().Select(p => p.GetString()).ToList();
+            Assert.That(issues, Has.Some.Contains("隐式关联重复"));
+            Assert.That(issues, Has.Some.Contains("孤儿关联型"));
         }
 
         /// <summary>
