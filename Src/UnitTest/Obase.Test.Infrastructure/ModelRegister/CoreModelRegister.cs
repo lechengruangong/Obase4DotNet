@@ -966,6 +966,14 @@ public static class CoreModelRegister
         domesticAdressConfig.Attribute(p => p.City).HasMappingConnectionChar('_');
         domesticAdressConfig.Attribute(p => p.Region).HasMappingConnectionChar('-');
 
+        //联系人 用于复杂属性为空的回归测试(ComplexAttributeNullTest)
+        var contactPersonConfig = modelBuilder.Entity<ContactPerson>();
+        contactPersonConfig.HasKeyAttribute(p => p.Id).HasKeyIsSelfIncreased(true);
+        contactPersonConfig.ToTable("ContactPerson");
+        //引用类型的复杂类型 需要显式注册为复杂类型(先注册再配置属性)
+        modelBuilder.Complex<ContactDetail>();
+        contactPersonConfig.Attribute(p => p.Contact).HasMappingConnectionChar('_');
+
         #endregion
 
         //对应测试文件FunctionalTest文件夹内SimpleAttributeConcurrentConflictTest
