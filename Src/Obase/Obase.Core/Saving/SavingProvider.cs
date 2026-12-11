@@ -1162,6 +1162,113 @@ namespace Obase.Core.Saving
             }
         }
 
+        #region 批量插入
+
+        /// <summary>
+        ///     批量插入一组对象。
+        ///     复用就地修改的"事务 + 事件 + 执行"骨架;存储提供程序不支持批量或该选项下不支持时,
+        ///     逐对象降级为单条插入路径。
+        /// </summary>
+        /// <param name="objectType">对象类型,批次内所有对象必须同一类型。</param>
+        /// <param name="objects">要插入的对象集合。</param>
+        /// <param name="options">批量插入选项。</param>
+        /// <returns>批量插入结果(受影响行数与取回的标识)。</returns>
+        public BatchInsertResult BatchInsert(ObjectType objectType, IList<object> objects, BatchInsertOptions options)
+        {
+            if (objects == null || objects.Count == 0) return BatchInsertResult.Empty;
+            if (options == null) options = BatchInsertOptions.Default;
+
+            var storageSymbols = PrepareDirectlyChangeTransaction(objectType, out var isOutTrBegun,
+                out var transactionScope);
+
+            try
+            {
+                var result = BatchInsertResult.Empty;
+                foreach (var symbol in storageSymbols)
+                {
+                    var storageProvider = _storageProviders[symbol];
+
+                    //1)每个对象触发BeginSavingUnit —— MultiTenantModule在此写租户字段
+                    foreach (var obj in objects)
+                        BeginSavingUnit?.Invoke(this, new BeginSavingUnitEventArgs(BuildTempMappingUnit(obj),
+                            EObjectStatus.Added));
+
+                    //2)先问能力,再干活;不支持(或该选项下不支持)则降级
+                    var canBatch = storageProvider is IBatchInsertStorageProvider batchProvider &&
+                                   batchProvider.SupportsBatchInsert(objectType, options);
+                    if (canBatch)
+                        result = result + ((IBatchInsertStorageProvider)storageProvider).BatchInsert(objectType,
+                            objects, options, args => _savingPreExecuteCommand?.Invoke(this, args),
+                            args => _savingPostExecuteCommand?.Invoke(this, args));
+                    else
+                        result = result + FallbackBatchInsert(storageProvider, objectType, objects);
+
+                    if (!isOutTrBegun)
+                        storageProvider.CommitTransaction();
+
+                    //3)整批成功后逐对象触发EndSavingUnit —— ChangeNoticeModule在此发创建通知
+                    foreach (var obj in objects)
+                        EndSavingUnit?.Invoke(this, new EndSavingUnitEventArgs(BuildTempMappingUnit(obj),
+                            EObjectStatus.Added));
+                }
+
+                transactionScope?.Complete();
+                return result;
+            }
+            catch (Exception)
+            {
+                //与Delete/SetAttributes完全一致:回滚所有符号对应的提供程序
+                foreach (var symbol in storageSymbols)
+                    _storageProviders[symbol].RollbackTransaction();
+                throw;
+            }
+            finally
+            {
+                foreach (var symbol in storageSymbols)
+                    if (!isOutTrBegun)
+                        _storageProviders[symbol].ReleaseResource();
+                transactionScope?.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     为事件构造临时映射单元(不参与实际映射,仅供扩展模块读取对象与状态)。
+        /// </summary>
+        /// <param name="obj">对象。</param>
+        /// <returns>映射单元。</returns>
+        private static MappingUnit BuildTempMappingUnit(object obj)
+        {
+            var unit = new MappingUnit();
+            unit.AddHost(obj);
+            return unit;
+        }
+
+        /// <summary>
+        ///     不支持批量的存储提供程序的降级:逐条复用单条插入路径。
+        /// </summary>
+        /// <param name="storageProvider">存储提供程序。</param>
+        /// <param name="objectType">对象类型。</param>
+        /// <param name="objects">对象集合。</param>
+        /// <returns>批量插入结果。</returns>
+        private BatchInsertResult FallbackBatchInsert(IStorageProvider storageProvider, ObjectType objectType,
+            IList<object> objects)
+        {
+            var affected = 0;
+            foreach (var obj in objects)
+            {
+                var unit = BuildTempMappingUnit(obj);
+                var workflow = storageProvider.CreateMappingWorkflow();
+                unit.SaveNew(workflow, _model,
+                    args => _savingPreExecuteCommand?.Invoke(this, args),
+                    args => _savingPostExecuteCommand?.Invoke(this, args));
+                affected++;
+            }
+
+            return new BatchInsertResult(affected);
+        }
+
+        #endregion
+
         /// <summary>
         ///     准备就地修改事务
         /// </summary>

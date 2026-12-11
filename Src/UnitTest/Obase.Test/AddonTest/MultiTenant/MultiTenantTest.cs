@@ -108,4 +108,44 @@ public class MultiTenantTest
         Assert.That(list, Is.Not.Null);
         Assert.That(list.Count, Is.EqualTo(2));
     }
+
+    /// <summary>
+    ///     批量插入时多租户字段同样被写入
+    /// </summary>
+    [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
+        nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
+    public void BatchInsertWithMultiTenantTest(EDataSource dataSource)
+    {
+        //设置当前用户为第0个用户
+        TenantIdCenter.CurrentUserIndex = 0;
+        var name = "批量多租户学校" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var context = ContextUtils.CreateAddonContext(dataSource);
+            var school = new MultiTenantSchool
+            {
+                Createtime = DateTime.Now,
+                EstablishmentTime = DateTime.Parse("2020-01-01 00:00:00"),
+                IsPrime = false,
+                Name = name,
+                SchoolType = (ESchoolType)1,
+                //赋错误值 批量插入前会由多租户模块覆盖
+                MultiTenantId = Guid.Empty
+            };
+
+            context.CreateSet<MultiTenantSchool>().InsertRange(new[] { school });
+            context.SaveChanges();
+
+            //查询时按当前租户过滤 能查到且租户字段已被正确写入
+            var saved = context.CreateSet<MultiTenantSchool>().FirstOrDefault(p => p.Name == name);
+            Assert.That(saved, Is.Not.Null);
+            Assert.That(saved.MultiTenantId, Is.EqualTo(TenantIdCenter.TenantIds[0]));
+        }
+        finally
+        {
+            //物理删除本用例的数据
+            var cleanup = ContextUtils.CreateAddonContext(dataSource);
+            cleanup.CreateSet<MultiTenantSchool>().Delete(p => p.Name == name);
+        }
+    }
 }

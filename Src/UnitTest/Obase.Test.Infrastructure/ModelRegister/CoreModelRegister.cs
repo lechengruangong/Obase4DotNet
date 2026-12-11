@@ -198,6 +198,16 @@ public static class CoreModelRegister
         //区域 符合推断 无需配置
         //Area
 
+        //试题与选项 用于批量插入导入场景(先插试题回填主键 再给选项设外键后插入)
+        var questionConfig = modelBuilder.Entity<Question>();
+        questionConfig.HasKeyAttribute(p => p.Id).HasKeyIsSelfIncreased(true);
+        questionConfig.ToTable("Question");
+
+        var questionOptionConfig = modelBuilder.Entity<QuestionOption>();
+        questionOptionConfig.HasKeyAttribute(p => p.Id).HasKeyIsSelfIncreased(true);
+        questionOptionConfig.ToTable("QuestionOption");
+        //试题->选项 外键QuestionId在选项表自身 符合推断 无需配置关联型
+
         //配置关联型
         //班级->学校 关联 基本符合推断 无需配置
 

@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
+using Obase.Core.Saving;
 
 namespace Obase.Core
 {
@@ -260,6 +261,32 @@ namespace Obase.Core
             return ObjectContext.ConfigProvider.SavingProvider.IncreaseAttributes(
                 ObjectContext.Model.GetObjectType(typeof(T)),
                 filterExpression, increaseValues);
+        }
+
+        /// <summary>
+        ///     将一组对象登记为待批量插入。对象不进入对象仓,不参与变更跟踪;实际插入在下次SaveChanges时执行。
+        ///     <para>注意:此方法不进行对象跟踪,不探测关联对象,不处理伴随关联(隐式关联表),不会触发查询/延迟加载。</para>
+        ///     <para>插入成功后对象状态保持不变,也不会转入跟踪,但会登记进对象上下文供后续检测。为避免重复插入:对象若已被本上下文跟踪,登记时会先从对象仓摘除;写入成功后这些实例会被标记为"已批量插入",此后Attach它们会抛InvalidOperationException,重复登记会被跳过。</para>
+        ///     <para>自增主键:options.IdentityRetrieval为Auto或PerRow时,插入成功后会回填到对象的键属性(可在同一上下文内直接用于给子对象设外键);默认None不回填。</para>
+        /// </summary>
+        /// <param name="objects">要登记的对象集合。批次内所有对象的CLR类型必须完全相同。</param>
+        /// <param name="options">批量插入选项,为null时使用默认值。</param>
+        /// <exception cref="ArgumentNullException"><paramref name="objects"/>为null。</exception>
+        /// <exception cref="InvalidOperationException">对象已通过批量插入写入过,或该对象已作为旧对象存在于当前上下文中。</exception>
+        public void InsertRange(IEnumerable<T> objects, BatchInsertOptions options = null)
+        {
+            if (objects == null) throw new ArgumentNullException(nameof(objects));
+            ObjectContext.RegisterBatchInsert(typeof(T), objects.Cast<object>(), options);
+        }
+
+        /// <summary>
+        ///     就地批量插入的别名(与RemoveDirectly命名风格一致)。
+        /// </summary>
+        /// <param name="objects">要登记的对象集合。</param>
+        /// <param name="options">批量插入选项,为null时使用默认值。</param>
+        public void InsertDirectly(IEnumerable<T> objects, BatchInsertOptions options = null)
+        {
+            InsertRange(objects, options);
         }
     }
 

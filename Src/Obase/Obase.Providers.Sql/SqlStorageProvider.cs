@@ -10,8 +10,10 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
+using System.Linq;
 using System.Linq.Expressions;
 using Obase.Core;
 using Obase.Core.MappingPipeline;
@@ -37,7 +39,8 @@ namespace Obase.Providers.Sql
     ///     （2）执行运算管道，然后从关系运算上下文取出QuerySql，执行Sql语句；
     ///     （3）使用结果读取器（Query.Rop.ResultReader）工厂生产相应读取器，从Sql执行结果中读取对象实例，参见顺序图“Rop/查询执行器/执行查询”。
     /// </summary>
-    public class SqlStorageProvider : IStorageProvider, ITransactionable, IAmbientTransactionable
+    public class SqlStorageProvider : IStorageProvider, ITransactionable, IAmbientTransactionable,
+        IBatchInsertStorageProvider
     {
         /// <summary>
         ///     SQL语句执行器。
@@ -200,6 +203,159 @@ namespace Obase.Providers.Sql
 
             return ExecuteSql(preexecutionCallback, postexecutionCallback, sql);
         }
+
+        #region 批量插入
+
+        /// <summary>
+        ///     指示当前存储提供程序在该对象类型与选项下是否支持批量插入。
+        ///     返回false时上层走降级路径(逐对象单条插入),不视为错误。
+        /// </summary>
+        /// <param name="objectType">对象类型。</param>
+        /// <param name="options">批量插入选项。</param>
+        /// <returns>支持时为true。</returns>
+        public bool SupportsBatchInsert(ObjectType objectType, BatchInsertOptions options)
+        {
+            var sourceType = _sqlExecutor.SourceType;
+            //Oracle第一批不做多行VALUES与多语句批量
+            if (sourceType == EDataSource.Oracle || sourceType == EDataSource.Oledb ||
+                sourceType == EDataSource.Other) return false;
+            //PerRow在SqlServer上无法把OUTPUT串成独立语句 走降级
+            if (options != null && options.IdentityRetrieval == EIdentityRetrieval.PerRow &&
+                !IdentityRetriever.SupportsPerRowInCommand(sourceType)) return false;
+            return true;
+        }
+
+        /// <summary>
+        ///     执行批量插入。
+        /// </summary>
+        /// <param name="objectType">对象类型,批次内所有对象的类型必须完全相同。</param>
+        /// <param name="objects">要插入的对象集合。</param>
+        /// <param name="options">批量插入选项。</param>
+        /// <param name="preexecutionCallback">执行存储指令前回调的方法。</param>
+        /// <param name="postexecutionCallback">执行存储指令后回调的方法。</param>
+        /// <returns>批量插入结果。</returns>
+        public BatchInsertResult BatchInsert(ObjectType objectType, IList<object> objects, BatchInsertOptions options,
+            Action<PreExecuteCommandEventArgs> preexecutionCallback,
+            Action<PostExecuteCommandEventArgs> postexecutionCallback)
+        {
+            if (objects == null || objects.Count == 0) return BatchInsertResult.Empty;
+            if (options == null) options = BatchInsertOptions.Default;
+
+            var sourceType = _sqlExecutor.SourceType;
+            //能力检查:上层应先调SupportsBatchInsert 这里再兜一次 防止误用
+            if (!SupportsBatchInsert(objectType, options))
+                throw new NotSupportedException($"{sourceType}在该选项下不支持批量插入,应走降级路径.");
+
+            var metadata = BatchInsertMetadata.Create(objectType);
+            if (metadata.Columns.Count == 0)
+                throw new InvalidOperationException($"{objectType.Name}没有可参与插入的字段.");
+
+            var needIdentity = metadata.HasSelfIncreasedKey &&
+                               options.IdentityRetrieval != EIdentityRetrieval.None;
+            var isPerRow = options.IdentityRetrieval == EIdentityRetrieval.PerRow;
+            var rowsPerChunk = BatchInsertChunkSizeResolver.Resolve(sourceType, metadata.Columns.Count,
+                options.MaxRowsPerStatement);
+            var columns = metadata.Columns.Select(p => p.TargetField).ToList();
+
+            var affected = 0;
+            var identities = new List<object>();
+            for (var offset = 0; offset < objects.Count; offset += rowsPerChunk)
+            {
+                var chunkCount = Math.Min(rowsPerChunk, objects.Count - offset);
+                var rows = new List<IFieldSetter[]>(chunkCount);
+                for (var i = 0; i < chunkCount; i++)
+                {
+                    var obj = objects[offset + i];
+                    var setters = new IFieldSetter[metadata.Columns.Count];
+                    for (var j = 0; j < metadata.Columns.Count; j++)
+                    {
+                        var value = metadata.Columns[j].ValueGetter(obj);
+                        setters[j] = SqlUtils.GetFieldSetter(value?.GetType(), metadata.Columns[j].TargetField,
+                            value);
+                    }
+
+                    rows.Add(setters);
+                }
+
+                var returningColumn = needIdentity && !isPerRow && IdentityRetriever.SupportsExact(sourceType)
+                    ? metadata.KeyTargetField
+                    : null;
+                var sql = isPerRow
+                    ? (SqlBase)new PerRowBatchInsertSql(metadata.TargetTable, columns, rows,
+                        IdentityRetriever.PerRowIdentitySql(sourceType))
+                    : new BatchInsertSql(metadata.TargetTable, columns, rows, returningColumn);
+
+                preexecutionCallback?.Invoke(new PreExecuteCommandEventArgs(sql));
+                var watch = Stopwatch.StartNew();
+                try
+                {
+                    var sqlStr = sql.ToSql(sourceType, out var sqlParameters, _sqlExecutor.CreateParameterCreator());
+                    if (isPerRow)
+                    {
+                        //一次往返执行N条语句 逐结果集读回标识 只认FieldCount==1的结果集
+                        affected += chunkCount;
+                        using (var reader = _sqlExecutor.ExecuteReader(sqlStr, sqlParameters.ToArray()))
+                        {
+                            do
+                            {
+                                if (reader.FieldCount != 1) continue;
+                                if (reader.Read())
+                                    identities.Add(IdentityRetriever.Convert(reader.GetValue(0), metadata.KeyType));
+                            } while (reader.NextResult());
+                        }
+                    }
+                    else if (returningColumn != null)
+                    {
+                        try
+                        {
+                            //OUTPUT/RETURNING 精确取回每一行的标识
+                            using (var reader = _sqlExecutor.ExecuteReader(sqlStr, sqlParameters.ToArray()))
+                            {
+                                while (reader.Read())
+                                    identities.Add(IdentityRetriever.Convert(reader.GetValue(0), metadata.KeyType));
+                            }
+
+                            affected += chunkCount;
+                        }
+                        catch (DbException) when (sourceType == EDataSource.Sqlite)
+                        {
+                            //旧版Sqlite不支持RETURNING:退回算术反推 重新执行一次插入
+                            affected += _sqlExecutor.Execute(sqlStr, sqlParameters.ToArray());
+                            identities.AddRange(IdentityRetriever.BuildByArithmetic(sourceType,
+                                _sqlExecutor.ExecuteScalar(IdentityRetriever.LastIdentitySql(sourceType),
+                                    new IDataParameter[0]), affected, metadata.KeyType));
+                        }
+                    }
+                    else
+                    {
+                        affected += _sqlExecutor.Execute(sqlStr, sqlParameters.ToArray());
+                        if (needIdentity && IdentityRetriever.SupportsArithmetic(sourceType))
+                            identities.AddRange(IdentityRetriever.BuildByArithmetic(sourceType,
+                                _sqlExecutor.ExecuteScalar(IdentityRetriever.LastIdentitySql(sourceType),
+                                    new IDataParameter[0]), chunkCount, metadata.KeyType));
+                    }
+
+                    watch.Stop();
+                    postexecutionCallback?.Invoke(new PostExecuteCommandEventArgs(sql,
+                        (int)watch.ElapsedMilliseconds, chunkCount));
+                }
+                catch (Exception ex)
+                {
+                    watch.Stop();
+                    postexecutionCallback?.Invoke(new PostExecuteCommandEventArgs(sql,
+                        (int)watch.ElapsedMilliseconds, ex));
+                    throw;
+                }
+            }
+
+            if (needIdentity && identities.Count != objects.Count)
+                throw new InvalidOperationException(
+                    $"批量插入取回的标识数量{identities.Count}与对象数量{objects.Count}不一致,无法回填主键.");
+
+            return new BatchInsertResult(affected, identities);
+        }
+
+        #endregion
 
         /// <summary>
         ///     为指定的查询生成运算管道。

@@ -13,6 +13,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Obase.Core.MappingPipeline;
 using Obase.Core.Odm;
 using Obase.Core.Query.Heterog;
@@ -57,6 +58,33 @@ namespace Obase.Core
         ///     本地事务是否开始
         /// </summary>
         private bool _transactionBegun;
+
+        /// <summary>
+        ///     有序的待批量插入登记:登记顺序即执行顺序(先父后子依赖此顺序)。
+        /// </summary>
+        private readonly List<PendingBatchInsert> _pendingBatchInserts = new List<PendingBatchInsert>();
+
+        /// <summary>
+        ///     已批量插入但不参与跟踪的对象(按标识登记):不进OldObjects,供之后的检测使用。
+        /// </summary>
+        private readonly Dictionary<ObjectKey, ObjectHouse> _oldPendingBatchInserts =
+            new Dictionary<ObjectKey, ObjectHouse>();
+
+        /// <summary>
+        ///     已登记/已写入的批量插入对象(弱引用表,不阻止对象被回收)。
+        /// </summary>
+        private readonly ConditionalWeakTable<object, object> _batchInsertStates =
+            new ConditionalWeakTable<object, object>();
+
+        /// <summary>
+        ///     已登记,待执行。
+        /// </summary>
+        private static readonly object PendingBatchInsertState = new object();
+
+        /// <summary>
+        ///     已写入,禁止再附加。
+        /// </summary>
+        private static readonly object InsertedBatchInsertState = new object();
 
         /// <summary>
         ///     构造ObjectContext对象
@@ -301,6 +329,7 @@ namespace Obase.Core
         /// <param name="obj">要附加的对象。</param>
         public void Attach<T>(T obj)
         {
+            EnsureNotBatchInserted(obj);
             if (!Attached(obj))
                 Attach(ref obj, true, true);
         }
@@ -313,6 +342,11 @@ namespace Obase.Core
         /// <param name="asRoot">是否作为根对象</param>
         public void Attach<T>(ref T obj, bool isNew, bool asRoot = false)
         {
+            if (isNew)
+                EnsureNotBatchInserted(obj);
+            else
+                RemoveOldPendingBatchInsert(obj);
+
             //根据对象类型获取模型对象
             var objectType = _model.GetObjectType(obj.GetType());
             if (objectType == null)
@@ -607,6 +641,230 @@ namespace Obase.Core
 
         #endregion
 
+        #region 批量插入方法
+
+        /// <summary>
+        ///     一条待批量插入的登记(同一ObjectType的多次登记合并为一条,按首次登记顺序执行)。
+        /// </summary>
+        private sealed class PendingBatchInsert
+        {
+            /// <summary>
+            ///     对象的CLR类型。
+            /// </summary>
+            public Type ClrType { get; set; }
+
+            /// <summary>
+            ///     批量插入选项。
+            /// </summary>
+            public BatchInsertOptions Options { get; set; }
+
+            /// <summary>
+            ///     待插入的对象集合。
+            /// </summary>
+            public List<object> Objects { get; } = new List<object>();
+        }
+
+        /// <summary>
+        ///     将一组混合类型的对象登记为待批量插入。对象按CLR类型自动分组。
+        ///     <para>不同分组各自成为一个执行单元;如需整体原子性,请先调用BeginTransaction。</para>
+        ///     <para>注意:此方法不进行对象跟踪,不探测关联对象,不处理伴随关联(隐式关联表),不会触发查询/延迟加载。</para>
+        /// </summary>
+        /// <param name="objects">要登记的对象集合。</param>
+        /// <param name="options">批量插入选项,为null时使用默认值。</param>
+        /// <exception cref="ArgumentNullException"><paramref name="objects"/>为null。</exception>
+        /// <exception cref="ArgumentException">对象类型未在对象数据模型中注册。</exception>
+        public void InsertRange(IEnumerable<object> objects, BatchInsertOptions options = null)
+        {
+            if (objects == null) throw new ArgumentNullException(nameof(objects));
+
+            var groups = new Dictionary<ObjectType, List<object>>();
+            foreach (var obj in objects)
+            {
+                if (obj == null) continue;
+                var objectType = _model.GetObjectType(obj.GetType());
+                if (objectType == null) throw new ArgumentException($"类型{obj.GetType()}未在对象数据模型中注册.");
+                if (!groups.TryGetValue(objectType, out var group))
+                {
+                    group = new List<object>();
+                    groups.Add(objectType, group);
+                }
+
+                group.Add(obj);
+            }
+
+            foreach (var group in groups)
+                RegisterBatchInsert(group.Key.ClrType, group.Value, options);
+        }
+
+        /// <summary>
+        ///     清除所有已登记但尚未执行的批量插入对象,以及_oldPendingBatchInserts里的检测登记。
+        ///     通常在RollbackTransaction之后调用。
+        ///     <para>清除后这些实例回到"未登记"状态,可以重新登记;已经写入库中的行不会被撤销。</para>
+        /// </summary>
+        public void ClearPendingBatchInserts()
+        {
+            foreach (var entry in _pendingBatchInserts)
+            foreach (var obj in entry.Objects)
+                _batchInsertStates.Remove(obj);
+            _pendingBatchInserts.Clear();
+            _oldPendingBatchInserts.Clear();
+        }
+
+        /// <summary>
+        ///     登记一批待批量插入的对象。
+        /// </summary>
+        /// <param name="clrType">对象的CLR类型。</param>
+        /// <param name="objects">对象集合。</param>
+        /// <param name="options">批量插入选项。</param>
+        internal void RegisterBatchInsert(Type clrType, IEnumerable<object> objects, BatchInsertOptions options)
+        {
+            var objectType = _model.GetObjectType(clrType);
+            if (objectType == null) throw new ArgumentException($"类型{clrType}未在对象数据模型中注册.");
+
+            var entry = _pendingBatchInserts.FirstOrDefault(p => p.ClrType == clrType);
+            if (entry == null)
+            {
+                entry = new PendingBatchInsert { ClrType = clrType };
+                //追加在末尾:父先登记则父先执行
+                _pendingBatchInserts.Add(entry);
+            }
+
+            entry.Options = options ?? BatchInsertOptions.Default;
+
+            foreach (var obj in objects)
+            {
+                if (obj == null) continue;
+
+                //①已写入过则抛;已登记过则跳过。杜绝同一实例写两次
+                if (_batchInsertStates.TryGetValue(obj, out var state))
+                {
+                    if (ReferenceEquals(state, InsertedBatchInsertState))
+                        throw new InvalidOperationException(
+                            "该对象已通过批量插入写入,不能再次登记为待批量插入;如需再写一行,请创建新的对象实例.");
+                    continue;
+                }
+
+                //②已被作为新对象跟踪则先摘除,避免同一次SaveChanges既走单条又走批量
+                if (NewObjects != null && NewObjects.TryRemove(obj, out var newHouse))
+                    ObjectHouses?.Remove(newHouse);
+
+                //③标识已存在(旧对象集合/已批量插入登记簿)则抛
+                try
+                {
+                    var key = ObjectSystemVisitor.GetObjectKey(obj, objectType);
+                    if ((OldObjects != null && OldObjects.ContainsKey(key)) ||
+                        _oldPendingBatchInserts.ContainsKey(key))
+                        throw new InvalidOperationException("该对象(或同标识的对象)已存在于对象上下文中,不能作为新对象批量插入.");
+                }
+                catch (ArgumentNullException)
+                {
+                    //标识属性值为空,不可能是已持久化的对象,放行
+                }
+
+                _batchInsertStates.Add(obj, PendingBatchInsertState);
+                entry.Objects.Add(obj);
+            }
+        }
+
+        /// <summary>
+        ///     检查对象是否已通过批量插入写入;是则禁止再次附加,避免重复插入。
+        /// </summary>
+        /// <param name="obj">要检查的对象。</param>
+        private void EnsureNotBatchInserted(object obj)
+        {
+            if (obj == null) return;
+
+            //①实例级:同一个实例写过就不再允许附加
+            if (_batchInsertStates.TryGetValue(obj, out var state) &&
+                ReferenceEquals(state, InsertedBatchInsertState))
+                throw new InvalidOperationException(
+                    "该对象已通过批量插入写入,不能再次附加到对象上下文;如需再写一行,请创建新的对象实例.");
+
+            //②标识级:换个实例承载同一行也拦得住(前提是标识已回填)
+            if (_model.GetObjectType(obj.GetType()) is EntityType entityType)
+                try
+                {
+                    var key = ObjectSystemVisitor.GetObjectKey(obj, entityType);
+                    if (_oldPendingBatchInserts.ContainsKey(key))
+                        throw new InvalidOperationException(
+                            "该对象标识对应的行已通过批量插入写入,不能再次附加;如需再写一行,请修改标识或创建新的对象实例.");
+                }
+                catch (ArgumentNullException)
+                {
+                    //标识为空,新对象,放行
+                }
+        }
+
+        /// <summary>
+        ///     以旧对象身份附加时撤掉批量插入的检测登记:这一行现在有了正式的对象仓。
+        /// </summary>
+        /// <param name="obj">要附加的对象。</param>
+        private void RemoveOldPendingBatchInsert(object obj)
+        {
+            if (!(_model.GetObjectType(obj.GetType()) is EntityType entityType)) return;
+            try
+            {
+                _oldPendingBatchInserts.Remove(ObjectSystemVisitor.GetObjectKey(obj, entityType));
+            }
+            catch (ArgumentNullException)
+            {
+                //标识为空,不可能登记过
+            }
+        }
+
+        /// <summary>
+        ///     把BatchInsertResult里的标识按顺序回填到对象的键属性(仅Auto/PerRow会带回标识)。
+        /// </summary>
+        /// <param name="objectType">对象类型。</param>
+        /// <param name="objects">对象集合。</param>
+        /// <param name="result">批量插入结果。</param>
+        private void BackfillIdentities(ObjectType objectType, List<object> objects, BatchInsertResult result)
+        {
+            if (result?.Identities == null || result.Identities.Count == 0) return;
+            if (!(objectType is EntityType entityType) || !entityType.KeyIsSelfIncreased) return;
+            if (entityType.KeyAttributes.Count == 0) return;
+            if (result.Identities.Count != objects.Count)
+                throw new InvalidOperationException("批量插入返回的标识数量与对象数量不一致,无法回填主键.");
+
+            var keyName = entityType.KeyAttributes[0];
+            for (var i = 0; i < objects.Count; i++)
+                ObjectSystemVisitor.SetValue(objects[i], entityType, keyName, result.Identities[i]);
+        }
+
+        /// <summary>
+        ///     把已回填标识的对象按标识登记进_oldPendingBatchInserts(不进OldObjects,不参与保存)。
+        /// </summary>
+        /// <param name="objectType">对象类型。</param>
+        /// <param name="objects">对象集合。</param>
+        private void RegisterOldPendingBatchInserts(ObjectType objectType, List<object> objects)
+        {
+            if (!(objectType is EntityType entityType) || !entityType.KeyIsSelfIncreased) return;
+            if (entityType.KeyAttributes.Count == 0) return;
+
+            foreach (var obj in objects)
+            {
+                ObjectKey key;
+                try
+                {
+                    key = ObjectSystemVisitor.GetObjectKey(obj, entityType);
+                }
+                catch (ArgumentNullException)
+                {
+                    //没回填标识(None),无从登记
+                    continue;
+                }
+
+                if (key == null) continue;
+
+                var house = new ObjectHouse(this);
+                //以"旧对象"身份入册:状态Unchanged
+                house.PutIn(obj, objectType, false, false);
+                _oldPendingBatchInserts[key] = house;
+            }
+        }
+
+        #endregion
+
         #region 保存更改方法
 
         /// <summary>
@@ -665,6 +923,33 @@ namespace Obase.Core
             var removedHouses = removedList.Select(removed => ObjectHouses[removed]).ToList();
 
             foreach (var removeHouse in removedHouses) ObjectHouses.Remove(removeHouse);
+
+            //处理待批量插入的对象(不参与对象仓跟踪,按登记顺序执行)
+            if (_pendingBatchInserts.Count > 0)
+            {
+                foreach (var entry in _pendingBatchInserts)
+                {
+                    var objectType = _model.GetObjectType(entry.ClrType);
+                    var result = _configProvider.SavingProvider.BatchInsert(objectType, entry.Objects, entry.Options);
+
+                    //1)回填自增标识(仅Auto/PerRow;None时Identities为空)
+                    BackfillIdentities(objectType, entry.Objects, result);
+
+                    //2)按标识登记,供之后的检测(不进OldObjects)
+                    //仅当确实取回并回填了标识(Auto/PerRow)时才登记:None模式下键值可能仍是0,不能当作已写入的行
+                    if (entry.Options.IdentityRetrieval != EIdentityRetrieval.None && result.Identities.Count > 0)
+                        RegisterOldPendingBatchInserts(objectType, entry.Objects);
+
+                    //3)实例级记名:此后Attach这些实例会被拒绝
+                    foreach (var obj in entry.Objects)
+                    {
+                        _batchInsertStates.Remove(obj);
+                        _batchInsertStates.Add(obj, InsertedBatchInsertState);
+                    }
+                }
+
+                _pendingBatchInserts.Clear();
+            }
         }
 
         /// <summary>

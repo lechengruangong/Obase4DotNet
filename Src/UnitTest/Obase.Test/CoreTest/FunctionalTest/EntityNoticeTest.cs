@@ -173,4 +173,43 @@ public class EntityNoticeTest
 
         return result;
     }
+
+    /// <summary>
+    ///     批量插入同样产生创建通知
+    /// </summary>
+    [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
+        nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
+    public void BatchInsertNoticeTest(EDataSource dataSource)
+    {
+        try
+        {
+            var studentInfo = new NoticeStudentInfo
+            {
+                Background = "批量背景",
+                Description = "批量描述",
+                StudentId = 889
+            };
+
+            var context = ContextUtils.CreateContext(dataSource);
+            //启用修改消息通知
+            context.EnableChangeNotice();
+            //批量插入
+            context.CreateSet<NoticeStudentInfo>().InsertRange(new[] { studentInfo });
+            context.SaveChanges();
+
+            //读取变更通知 应当是创建通知
+            var changeNotice = ReadChangeMessage();
+            Assert.That(changeNotice, Is.Not.Null);
+            Assert.That(changeNotice.ObjectKeys.Count, Is.EqualTo(1));
+            Assert.That(changeNotice.ChangeAction, Is.EqualTo("Create"));
+            Assert.That(changeNotice.Attributes.FirstOrDefault(p => p.Attribute == "Background").Value.ToString(),
+                Is.EqualTo("批量背景"));
+        }
+        finally
+        {
+            //清理本用例的数据
+            var cleanup = ContextUtils.CreateContext(dataSource);
+            cleanup.CreateSet<NoticeStudentInfo>().Delete(p => p.StudentId == 889);
+        }
+    }
 }
