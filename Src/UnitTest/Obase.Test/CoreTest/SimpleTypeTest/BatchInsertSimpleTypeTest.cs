@@ -106,13 +106,7 @@ public class BatchInsertSimpleTypeTest
         TestContext.Out.WriteLine(
             $"{dataSource}: 普通插入{RowCount}行 {normalElapsed:F0}ms, 批量插入 {batchElapsed:F0}ms, 提速 {normalElapsed / batchElapsed:F2}x");
 
-        //批量插入不得慢于普通插入(Sqlite的批量收益最小,留出波动余量)
-        if (dataSource == EDataSource.Sqlite)
-            Assert.That(batchElapsed, Is.LessThan(normalElapsed * 1.5),
-                $"批量插入耗时{batchElapsed:F0}ms,普通插入{normalElapsed:F0}ms");
-        else
-            Assert.That(batchElapsed, Is.LessThan(normalElapsed),
-                $"批量插入耗时{batchElapsed:F0}ms,普通插入{normalElapsed:F0}ms");
+        //耗时仅作记录输出,不做快慢断言:实际耗时受数据库、网络和运行环境影响,不适合作为测试的通过条件
     }
 
     /// <summary>
