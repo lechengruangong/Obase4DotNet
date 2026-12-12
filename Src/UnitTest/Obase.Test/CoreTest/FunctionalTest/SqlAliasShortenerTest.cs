@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using Obase.Providers.Sql;
 using Obase.Providers.Sql.Common;
@@ -18,7 +18,7 @@ public class SqlAliasShortenerTest
     ///     规则生成的别名（下划线前缀）一律缩短为"前缀+哈希"，总长度40以下。
     /// </summary>
     [Test]
-    public void Shorten_RuleAlias_IsShortenedWithinFortyChars()
+    public void ShortenRuleAliasIsShortenedWithinFortyChars()
     {
         var aliases = new[] { "_Order_Items_Price", "_Student", "_" + new string('a', 100) };
         foreach (var alias in aliases)
@@ -34,7 +34,7 @@ public class SqlAliasShortenerTest
     ///     非规则名称（无下划线前缀）保持原样。
     /// </summary>
     [Test]
-    public void Shorten_PlainName_KeepsOriginal()
+    public void ShortenPlainNameKeepsOriginal()
     {
         var names = new[] { "price", "Name", "Student", "t1", "OTB_Col", "obaseOrderCol0" };
         foreach (var name in names)
@@ -45,7 +45,7 @@ public class SqlAliasShortenerTest
     ///     同一原始别名在多次调用中产生相同结果（确定性），且映射字典缓存生效。
     /// </summary>
     [Test]
-    public void Shorten_IsDeterministic()
+    public void ShortenIsDeterministic()
     {
         var alias = "_ThisIsAVeryLongAliasNameThatExceedsTheLimitForSure_Order_Items";
         var first = SqlAliasShortener.Shorten(alias);
@@ -58,7 +58,7 @@ public class SqlAliasShortenerTest
     ///     缩短是幂等的：对已缩短的别名再次缩短结果不变。
     /// </summary>
     [Test]
-    public void Shorten_IsIdempotent()
+    public void ShortenIsIdempotent()
     {
         var alias = "_ThisIsAVeryLongAliasNameThatExceedsTheLimitForSure_Order_Items";
         var once = SqlAliasShortener.Shorten(alias);
@@ -69,7 +69,7 @@ public class SqlAliasShortenerTest
     ///     不同的原始别名产生不同的短别名。
     /// </summary>
     [Test]
-    public void Shorten_DifferentAliases_ProduceDifferentResults()
+    public void ShortenDifferentAliasesProduceDifferentResults()
     {
         var aliases = new List<string>();
         for (var i = 0; i < 200; i++)
@@ -85,7 +85,7 @@ public class SqlAliasShortenerTest
     ///     空别名与null保持原样。
     /// </summary>
     [Test]
-    public void Shorten_NullOrEmpty_ReturnsOriginal()
+    public void ShortenNullOrEmptyReturnsOriginal()
     {
         Assert.That(SqlAliasShortener.Shorten(null), Is.Null);
         Assert.That(SqlAliasShortener.Shorten(""), Is.EqualTo(""));
@@ -95,7 +95,7 @@ public class SqlAliasShortenerTest
     ///     替换器：识别双引号、反引号、方括号及裸标识符并替换白名单中的别名。
     /// </summary>
     [Test]
-    public void Replace_QuotedAndBareIdentifiers_AreReplaced()
+    public void ReplaceQuotedAndBareIdentifiersAreReplaced()
     {
         var alias = "_Order_Items";
         var shortAlias = SqlAliasShortener.Shorten(alias);
@@ -122,7 +122,7 @@ public class SqlAliasShortenerTest
     ///     替换器：跳过单引号字符串字面量。
     /// </summary>
     [Test]
-    public void Replace_StringLiteral_IsNotReplaced()
+    public void ReplaceStringLiteralIsNotReplaced()
     {
         var alias = "_Order_Items";
         var aliases = new HashSet<string> { alias };
@@ -134,7 +134,7 @@ public class SqlAliasShortenerTest
     ///     替换器：不做子串替换，且白名单外的标识符（如真实表名）不替换。
     /// </summary>
     [Test]
-    public void Replace_NoSubstringOrNonAliasReplacement()
+    public void ReplaceNoSubstringOrNonAliasReplacement()
     {
         var alias = "_Order_Items";
         var shortAlias = SqlAliasShortener.Shorten(alias);
@@ -152,7 +152,7 @@ public class SqlAliasShortenerTest
     ///     Sql生成侧集成：QuerySql渲染Sql后，规则别名被统一替换为短别名。
     /// </summary>
     [Test]
-    public void QuerySqlRender_RuleAliases_AreReplaced()
+    public void QuerySqlRenderRuleAliasesAreReplaced()
     {
         var source = new SimpleSource("t_order", "_Order_Items");
         var query = new QuerySql(source);
@@ -172,7 +172,7 @@ public class SqlAliasShortenerTest
     ///     Sql生成侧集成：未设置别名的表名保持原样。
     /// </summary>
     [Test]
-    public void QuerySqlRender_PlainTableName_IsKept()
+    public void QuerySqlRenderPlainTableNameIsKept()
     {
         var query = new QuerySql("t_order");
         var sql = query.ToSql(EDataSource.PostgreSql);
@@ -184,7 +184,7 @@ public class SqlAliasShortenerTest
     ///     Sql生成侧集成：修改Sql（插入）的目标表名保持原样。
     /// </summary>
     [Test]
-    public void ChangeSqlRender_InsertTarget_IsKept()
+    public void ChangeSqlRenderInsertTargetIsKept()
     {
         var change = new ChangeSql("t_order", EChangeType.Insert);
         change.OverwriteField("price", 100);

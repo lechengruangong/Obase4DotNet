@@ -10,6 +10,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Linq;
@@ -24,6 +25,7 @@ using Obase.Core.Saving;
 using Obase.Providers.Sql.Common;
 using Obase.Providers.Sql.Rop;
 using Obase.Providers.Sql.SqlObject;
+using Attribute = Obase.Core.Odm.Attribute;
 using IsolationLevel = System.Data.IsolationLevel;
 
 namespace Obase.Providers.Sql
@@ -37,7 +39,8 @@ namespace Obase.Providers.Sql
     ///     （2）执行运算管道，然后从关系运算上下文取出QuerySql，执行Sql语句；
     ///     （3）使用结果读取器（Query.Rop.ResultReader）工厂生产相应读取器，从Sql执行结果中读取对象实例，参见顺序图“Rop/查询执行器/执行查询”。
     /// </summary>
-    public class SqlStorageProvider : IStorageProvider, ITransactionable, IAmbientTransactionable
+    public class SqlStorageProvider : IStorageProvider, ITransactionable, IAmbientTransactionable,
+        IBatchInsertStorageProvider
     {
         /// <summary>
         ///     SQL语句执行器。
@@ -139,23 +142,16 @@ namespace Obase.Providers.Sql
             //检查传入的集合
             foreach (var valuePair in newValues)
             {
-                //无法找到对应的属性名称
-                if (objType.Attributes.All(p => p.TargetField != valuePair.Key))
-                    throw new ArgumentException($"映射集合中的{valuePair.Key}无法与{objType.Name}中任意属性相对应.", nameof(newValues));
+                //无法找到对应的属性 键可以是属性名称 也可以是映射字段名
+                FindAttribute(objType, valuePair.Key, nameof(newValues));
                 //要改动的属性名称为自增主键
-                if (objType is EntityType entityType &&
-                    entityType.KeyFields.FirstOrDefault(p => p == valuePair.Key) != null &&
-                    entityType.KeyIsSelfIncreased)
-                    throw new ArgumentException($"不能更改自增主键{valuePair.Key}的值", nameof(newValues));
+                CheckKeyIsSelfIncreased(objType, valuePair.Key, nameof(newValues));
             }
 
             var setters = new List<IFieldSetter>();
             foreach (var kvp in newValues)
             {
-                var attribute = objType.GetAttribute(kvp.Key) ??
-                                objType.Attributes.FirstOrDefault(p => p.TargetField == kvp.Key);
-                if (attribute == null)
-                    throw new ArgumentException($"映射集合中的{kvp.Key}无法与{objType.Name}中任意属性相对应.", nameof(newValues));
+                var attribute = FindAttribute(objType, kvp.Key, nameof(newValues));
                 var set = SqlUtils.GetFieldSetter(attribute.DataType, attribute.TargetField, kvp.Value);
                 if (set != null)
                     setters.Add(set);
@@ -183,24 +179,21 @@ namespace Obase.Providers.Sql
             //检查传入的集合
             foreach (var valuePair in increaseValues)
             {
-                //无法找到对应的属性名称
-                if (objType.Attributes.All(p => p.TargetField != valuePair.Key))
-                    throw new ArgumentException($"映射集合中的{valuePair.Key}无法与{objType.Name}中任意属性相对应.",
-                        nameof(increaseValues));
+                //无法找到对应的属性 键可以是属性名称 也可以是映射字段名
+                FindAttribute(objType, valuePair.Key, nameof(increaseValues));
                 //要改动的属性名称为自增主键
-                if (objType is EntityType entityType &&
-                    entityType.KeyFields.FirstOrDefault(p => p == valuePair.Key) != null &&
-                    entityType.KeyIsSelfIncreased)
-                    throw new ArgumentException($"不能更改自增主键{valuePair.Key}的值", nameof(increaseValues));
+                CheckKeyIsSelfIncreased(objType, valuePair.Key, nameof(increaseValues));
             }
 
             var setters = new List<IFieldSetter>();
             foreach (var kvp in increaseValues)
             {
-                var attribute = objType.GetAttribute(kvp.Key);
-                if (!attribute.DataType.IsValueType)
-                    throw new ArgumentException($"无法为非值类型{kvp.Key}创建增量字段设值器.", nameof(kvp.Key));
-                var set = SqlUtils.GetFieldSetter(attribute.DataType, attribute.TargetField, kvp.Value, true);
+                var attribute = FindAttribute(objType, kvp.Key, nameof(increaseValues));
+                //可空值类型的增量按基础类型创建设值器
+                var dataType = Nullable.GetUnderlyingType(attribute.DataType) ?? attribute.DataType;
+                if (!dataType.IsValueType)
+                    throw new ArgumentException($"无法为非值类型{kvp.Key}创建增量字段设值器.", nameof(increaseValues));
+                var set = SqlUtils.GetFieldSetter(dataType, attribute.TargetField, kvp.Value, true);
                 if (set != null)
                     setters.Add(set);
             }
@@ -210,6 +203,152 @@ namespace Obase.Providers.Sql
 
             return ExecuteSql(preexecutionCallback, postexecutionCallback, sql);
         }
+
+        #region 批量插入
+
+        /// <summary>
+        ///     指示当前存储提供程序在该对象类型与选项下是否支持批量插入。
+        ///     返回false时上层走降级路径(逐对象单条插入),不视为错误。
+        /// </summary>
+        /// <param name="objectType">对象类型。</param>
+        /// <param name="options">批量插入选项。</param>
+        /// <returns>支持时为true。</returns>
+        public bool SupportsBatchInsert(ObjectType objectType, BatchInsertOptions options)
+        {
+            var sourceType = _sqlExecutor.SourceType;
+            //Oracle第一批不做多行VALUES与多语句批量
+            if (sourceType == EDataSource.Oracle || sourceType == EDataSource.Oledb ||
+                sourceType == EDataSource.Other) return false;
+            //PerRow在SqlServer上无法把OUTPUT串成独立语句 走降级
+            if (options != null && options.IdentityRetrieval == EIdentityRetrieval.PerRow &&
+                !IdentityRetriever.SupportsPerRowInCommand(sourceType)) return false;
+            return true;
+        }
+
+        /// <summary>
+        ///     执行批量插入。
+        /// </summary>
+        /// <param name="objectType">对象类型,批次内所有对象的类型必须完全相同。</param>
+        /// <param name="objects">要插入的对象集合。</param>
+        /// <param name="options">批量插入选项。</param>
+        /// <param name="preexecutionCallback">执行存储指令前回调的方法。</param>
+        /// <param name="postexecutionCallback">执行存储指令后回调的方法。</param>
+        /// <returns>批量插入结果。</returns>
+        public BatchInsertResult BatchInsert(ObjectType objectType, IList<object> objects, BatchInsertOptions options,
+            Action<PreExecuteCommandEventArgs> preexecutionCallback,
+            Action<PostExecuteCommandEventArgs> postexecutionCallback)
+        {
+            if (objects == null || objects.Count == 0) return BatchInsertResult.Empty;
+            if (options == null) options = BatchInsertOptions.Default;
+
+            var sourceType = _sqlExecutor.SourceType;
+            //能力检查:上层应先调SupportsBatchInsert 这里再兜一次 防止误用
+            if (!SupportsBatchInsert(objectType, options))
+                throw new NotSupportedException($"{sourceType}在该选项下不支持批量插入,应走降级路径.");
+
+            var metadata = BatchInsertMetadata.Create(objectType);
+            if (metadata.Columns.Count == 0)
+                throw new InvalidOperationException($"{objectType.Name}没有可参与插入的字段.");
+
+            var needIdentity = metadata.HasSelfIncreasedKey &&
+                               options.IdentityRetrieval != EIdentityRetrieval.None;
+            var isPerRow = options.IdentityRetrieval == EIdentityRetrieval.PerRow;
+            var rowsPerChunk = BatchInsertChunkSizeResolver.Resolve(sourceType, metadata.Columns.Count,
+                options.MaxRowsPerStatement);
+            var columns = metadata.Columns.Select(p => p.TargetField).ToList();
+
+            var identities = new List<object>();
+            for (var offset = 0; offset < objects.Count; offset += rowsPerChunk)
+            {
+                var chunkCount = Math.Min(rowsPerChunk, objects.Count - offset);
+                var rows = new List<IFieldSetter[]>(chunkCount);
+                for (var i = 0; i < chunkCount; i++)
+                {
+                    var obj = objects[offset + i];
+                    var setters = new IFieldSetter[metadata.Columns.Count];
+                    for (var j = 0; j < metadata.Columns.Count; j++)
+                    {
+                        var value = metadata.Columns[j].ValueGetter(obj);
+                        setters[j] = SqlUtils.GetFieldSetter(value?.GetType(), metadata.Columns[j].TargetField,
+                            value);
+                    }
+
+                    rows.Add(setters);
+                }
+
+                var returningColumn = needIdentity && !isPerRow && IdentityRetriever.SupportsExact(sourceType)
+                    ? metadata.KeyTargetField
+                    : null;
+                var sql = isPerRow
+                    ? (SqlBase)new PerRowBatchInsertSql(metadata.TargetTable, columns, rows,
+                        IdentityRetriever.PerRowIdentitySql(sourceType))
+                    : new BatchInsertSql(metadata.TargetTable, columns, rows, returningColumn);
+
+                preexecutionCallback?.Invoke(new PreExecuteCommandEventArgs(sql));
+                var watch = Stopwatch.StartNew();
+                try
+                {
+                    var sqlStr = sql.ToSql(sourceType, out var sqlParameters, _sqlExecutor.CreateParameterCreator());
+                    if (isPerRow)
+                    {
+                        //一次往返执行N条语句 逐结果集读回标识 只认FieldCount==1的结果集
+                        using (var reader = _sqlExecutor.ExecuteReader(sqlStr, sqlParameters.ToArray()))
+                        {
+                            do
+                            {
+                                if (reader.FieldCount != 1) continue;
+                                if (reader.Read())
+                                    identities.Add(IdentityRetriever.Convert(reader.GetValue(0), metadata.KeyType));
+                            } while (reader.NextResult());
+                        }
+                    }
+                    else if (returningColumn != null)
+                    {
+                        try
+                        {
+                            //OUTPUT/RETURNING 精确取回每一行的标识
+                            using (var reader = _sqlExecutor.ExecuteReader(sqlStr, sqlParameters.ToArray()))
+                            {
+                                while (reader.Read())
+                                    identities.Add(IdentityRetriever.Convert(reader.GetValue(0), metadata.KeyType));
+                            }
+                        }
+                        catch (DbException) when (sourceType == EDataSource.Sqlite)
+                        {
+                            //旧版Sqlite不支持RETURNING:退回算术反推 重新执行一次插入
+                            _sqlExecutor.Execute(sqlStr, sqlParameters.ToArray());
+                            identities.AddRange(IdentityRetriever.BuildByArithmetic(sourceType,
+                                _sqlExecutor.ExecuteScalar(IdentityRetriever.LastIdentitySql(sourceType), Array.Empty<IDataParameter>()), chunkCount, metadata.KeyType));
+                        }
+                    }
+                    else
+                    {
+                        _sqlExecutor.Execute(sqlStr, sqlParameters.ToArray());
+                        if (needIdentity && IdentityRetriever.SupportsArithmetic(sourceType))
+                            identities.AddRange(IdentityRetriever.BuildByArithmetic(sourceType,
+                                _sqlExecutor.ExecuteScalar(IdentityRetriever.LastIdentitySql(sourceType), Array.Empty<IDataParameter>()), chunkCount, metadata.KeyType));
+                    }
+                    watch.Stop();
+                    postexecutionCallback?.Invoke(new PostExecuteCommandEventArgs(sql,
+                        (int)watch.ElapsedMilliseconds, chunkCount));
+                }
+                catch (Exception ex)
+                {
+                    watch.Stop();
+                    postexecutionCallback?.Invoke(new PostExecuteCommandEventArgs(sql,
+                        (int)watch.ElapsedMilliseconds, ex));
+                    throw;
+                }
+            }
+
+            if (needIdentity && identities.Count != objects.Count)
+                throw new InvalidOperationException(
+                    $"批量插入取回的标识数量{identities.Count}与对象数量{objects.Count}不一致,无法回填主键.");
+
+            return new BatchInsertResult(identities);
+        }
+
+        #endregion
 
         /// <summary>
         ///     为指定的查询生成运算管道。
@@ -363,6 +502,37 @@ namespace Obase.Providers.Sql
         {
             _sqlExecutor.RollbackTransaction();
             _transactionBegun = false;
+        }
+
+        /// <summary>
+        ///     按属性名称或映射字段名查找类型中的属性。
+        /// </summary>
+        /// <param name="objType">要在其中查找属性的对象类型。</param>
+        /// <param name="key">属性名称或属性的映射字段名。</param>
+        /// <param name="paramName">抛出异常时使用的参数名称。</param>
+        /// <returns>查找到的属性。</returns>
+        /// <exception cref="ArgumentException">指定的键无法与类型中的任意属性相对应。</exception>
+        private static Attribute FindAttribute(ObjectType objType, string key, string paramName)
+        {
+            //属性名称优先 其次是映射字段名
+            var attribute = objType.GetAttribute(key) ?? objType.FindAttributeByTargetField(key);
+            if (attribute == null)
+                throw new ArgumentException($"映射集合中的{key}无法与{objType.Name}中任意属性相对应.", paramName);
+            return attribute;
+        }
+
+        /// <summary>
+        ///     检查要改动的属性是否为自增主键。
+        /// </summary>
+        /// <param name="objType">要检查的对象类型。</param>
+        /// <param name="key">属性名称或属性的映射字段名。</param>
+        /// <param name="paramName">抛出异常时使用的参数名称。</param>
+        /// <exception cref="ArgumentException">要改动的属性为自增主键。</exception>
+        private static void CheckKeyIsSelfIncreased(ObjectType objType, string key, string paramName)
+        {
+            if (objType is EntityType entityType && entityType.KeyIsSelfIncreased &&
+                (entityType.KeyAttributes.Contains(key) || entityType.KeyFields.Contains(key)))
+                throw new ArgumentException($"不能更改自增主键{key}的值", paramName);
         }
 
         /// <summary>

@@ -99,7 +99,7 @@ public class TransactionTest
 
         var emptyGuid = Guid.Empty.ToString();
         context = ContextUtils.CreateContext(dataSource);
-        list = context.CreateSet<NullableJavaBean>().OrderBy(p => p.IntNumber).ToList();
+        list = [.. context.CreateSet<NullableJavaBean>().OrderBy(p => p.IntNumber)];
         //10个
         Assert.That(list, Is.Not.Null);
         Assert.That(list.Count, Is.EqualTo(10));
@@ -123,7 +123,7 @@ public class TransactionTest
         }
 
         context = ContextUtils.CreateContext(dataSource);
-        list = context.CreateSet<NullableJavaBean>().OrderBy(p => p.IntNumber).ToList();
+        list = [.. context.CreateSet<NullableJavaBean>().OrderBy(p => p.IntNumber)];
         //10个
         Assert.That(list, Is.Not.Null);
         Assert.That(list.Count, Is.EqualTo(10));
@@ -186,7 +186,7 @@ public class TransactionTest
         }
 
         context = ContextUtils.CreateContext(dataSource);
-        list = context.CreateSet<NullableJavaBean>().OrderBy(p => p.IntNumber).ToList();
+        list = [.. context.CreateSet<NullableJavaBean>().OrderBy(p => p.IntNumber)];
         //10个
         Assert.That(list, Is.Not.Null);
         Assert.That(list.Count, Is.EqualTo(10));
@@ -234,7 +234,7 @@ public class TransactionTest
         }
 
         context = ContextUtils.CreateContext(dataSource);
-        list = context.CreateSet<NullableJavaBean>().OrderBy(p => p.IntNumber).ToList();
+        list = [.. context.CreateSet<NullableJavaBean>().OrderBy(p => p.IntNumber)];
         //10个
         Assert.That(list, Is.Not.Null);
         Assert.That(list.Count, Is.EqualTo(10));
@@ -335,7 +335,7 @@ public class TransactionTest
         }
 
         context = ContextUtils.CreateContext(dataSource);
-        list = context.CreateSet<NullableJavaBean>().OrderBy(p => p.IntNumber).ToList();
+        list = [.. context.CreateSet<NullableJavaBean>().OrderBy(p => p.IntNumber)];
         //10个
         Assert.That(list, Is.Not.Null);
         Assert.That(list.Count, Is.EqualTo(10));

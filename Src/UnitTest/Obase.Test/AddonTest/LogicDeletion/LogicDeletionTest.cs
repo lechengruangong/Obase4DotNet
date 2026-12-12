@@ -89,7 +89,7 @@ public class LogicDeletionTest
         context.SaveChanges();
 
         //查询
-        list = context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>().ToList();
+        list = [.. context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>()];
 
         //有4个
         Assert.That(list.Count, Is.EqualTo(4));
@@ -98,7 +98,7 @@ public class LogicDeletionTest
         context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>().DeleteLogically(p => p.IntNumber <= 5);
 
         //查询
-        list = context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>().ToList();
+        list = [.. context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>()];
 
         //有2个
         Assert.That(list.Count, Is.EqualTo(2));
@@ -108,9 +108,63 @@ public class LogicDeletionTest
             .RecoveryLogically(p => p.IntNumber >= 0);
 
         //查询
-        list = context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>().ToList();
+        list = [.. context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>()];
 
         //有20个
         Assert.That(list.Count, Is.EqualTo(20));
+    }
+
+    /// <summary>
+    ///     批量插入的对象同样参与逻辑删除的查询过滤与逻辑删除/恢复
+    /// </summary>
+    [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
+        nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
+    public void BatchInsertWithLogicDeletionTest(EDataSource dataSource)
+    {
+        var batchNo = Guid.NewGuid().ToString("N");
+        try
+        {
+            var context = ContextUtils.CreateAddonContext(dataSource);
+
+            //批量插入10个未逻辑删除的对象
+            var objects = new System.Collections.Generic.List<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>();
+            for (var i = 0; i < 10; i++)
+                objects.Add(new Obase.AddonTest.Domain.LogicDeletion.LogicDeletion
+                {
+                    Bool = false,
+                    DateTime = DateTime.Now,
+                    DecimalNumber = i,
+                    IntNumber = 1001 + i,
+                    String = batchNo
+                });
+            context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>().InsertRange(objects);
+            context.SaveChanges();
+
+            //查询时自动附加逻辑删除字段的过滤条件 能查到这10个
+            Assert.That(
+                context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>()
+                    .Count(p => p.String == batchNo), Is.EqualTo(10));
+
+            //逻辑删除前5个
+            context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>()
+                .DeleteLogically(p => p.String == batchNo && p.IntNumber <= 1005);
+            Assert.That(
+                context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>()
+                    .Count(p => p.String == batchNo), Is.EqualTo(5));
+
+            //恢复
+            context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>()
+                .RecoveryLogically(p => p.String == batchNo);
+            Assert.That(
+                context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>()
+                    .Count(p => p.String == batchNo), Is.EqualTo(10));
+        }
+        finally
+        {
+            //物理删除本用例的数据 避免影响同夹具的其他用例
+            var cleanup = ContextUtils.CreateAddonContext(dataSource);
+            cleanup.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>()
+                .Delete(p => p.String == batchNo);
+        }
     }
 }

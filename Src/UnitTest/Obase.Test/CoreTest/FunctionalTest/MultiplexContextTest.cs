@@ -41,7 +41,7 @@ public class MultiplexContextTest
                     Date = DateTime.Now,
                     String = $"{i}号字符串",
                     Guid = Guid.NewGuid(),
-                    Strings = new[] { $"{i - 1}", $"{i}", $"{i + 1}" }
+                    Strings = [$"{i - 1}", $"{i}", $"{i + 1}"]
                 });
 
             context.SaveChanges();
@@ -83,7 +83,7 @@ public class MultiplexContextTest
 
         context.SaveChanges();
         //查出另外一部分数据 修改
-        querySet = context.CreateSet<JavaBean>().Where(p => !p.Bool && p.String.EndsWith("2")).ToList();
+        querySet = [.. context.CreateSet<JavaBean>().Where(p => !p.Bool && p.String.EndsWith("2"))];
         Assert.That(querySet, Is.Not.Null);
         Assert.That(querySet.Count, Is.EqualTo(1));
 
@@ -91,7 +91,7 @@ public class MultiplexContextTest
 
         context.SaveChanges();
         //查询所有数据
-        querySet = context.CreateSet<JavaBean>().ToList();
+        querySet = [.. context.CreateSet<JavaBean>()];
         Assert.That(querySet, Is.Not.Null);
         Assert.That(querySet.Count, Is.EqualTo(20));
     }

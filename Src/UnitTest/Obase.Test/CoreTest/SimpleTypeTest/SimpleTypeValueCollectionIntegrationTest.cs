@@ -49,11 +49,11 @@ public class SimpleTypeValueCollectionIntegrationTest
                     Time = new TimeSpan(0, 8, 40, 0),
                     Date = DateTime.Now,
                     String = $"{i}号字符串",
-                    Strings = new[] { $"{i - 1}", $"{i}", $"{i + 1}" },
+                    Strings = [$"{i - 1}", $"{i}", $"{i + 1}"],
                     //值类型元素集合
-                    Numbers = new List<long> { i, i * 10L, i * 100L },
+                    Numbers = [i, i * 10L, i * 100L],
                     //可空值类型元素集合 中间插入一个null
-                    NullableNumbers = new List<long?> { i, null, i * 10L }
+                    NullableNumbers = [i, null, i * 10L]
                 });
 
             context.SaveChanges();
@@ -136,7 +136,7 @@ public class SimpleTypeValueCollectionIntegrationTest
         var bean = context.CreateSet<JavaBean>().First(p => p.IntNumber == 2);
 
         //全部为null
-        bean.NullableNumbers = new List<long?> { null, null };
+        bean.NullableNumbers = [null, null];
         context.SaveChanges();
 
         var newContext = ContextUtils.CreateContext(dataSource);
@@ -144,7 +144,7 @@ public class SimpleTypeValueCollectionIntegrationTest
         Assert.That(reloaded.NullableNumbers, Is.EqualTo(new List<long?> { null, null }));
 
         //全部非null
-        reloaded.NullableNumbers = new List<long?> { 20L, 21L };
+        reloaded.NullableNumbers = [20L, 21L];
         newContext.SaveChanges();
 
         var finalContext = ContextUtils.CreateContext(dataSource);
@@ -152,7 +152,7 @@ public class SimpleTypeValueCollectionIntegrationTest
         Assert.That(finalReloaded.NullableNumbers, Is.EqualTo(new List<long?> { 20L, 21L }));
 
         //还原 避免影响其它用例
-        finalReloaded.NullableNumbers = new List<long?> { 2L, null, 20L };
+        finalReloaded.NullableNumbers = [2L, null, 20L];
         finalContext.SaveChanges();
     }
 
@@ -207,7 +207,7 @@ public class SimpleTypeValueCollectionIntegrationTest
         var bean = context.CreateSet<JavaBean>().First(p => p.IntNumber == 1);
 
         //整体替换
-        bean.Numbers = new List<long> { 999L, 1000L };
+        bean.Numbers = [999L, 1000L];
         context.SaveChanges();
 
         var newContext = ContextUtils.CreateContext(dataSource);
@@ -215,7 +215,7 @@ public class SimpleTypeValueCollectionIntegrationTest
         Assert.That(reloaded.Numbers, Is.EqualTo(new List<long> { 999L, 1000L }));
 
         //清空
-        reloaded.Numbers = new List<long>();
+        reloaded.Numbers = [];
         newContext.SaveChanges();
 
         var emptyContext = ContextUtils.CreateContext(dataSource);
@@ -224,7 +224,7 @@ public class SimpleTypeValueCollectionIntegrationTest
         Assert.That(emptyReloaded.Numbers.Count, Is.EqualTo(0));
 
         //还原 避免影响其它用例
-        emptyReloaded.Numbers = new List<long> { 1L, 10L, 100L };
+        emptyReloaded.Numbers = [1L, 10L, 100L];
         emptyContext.SaveChanges();
 
         var finalContext = ContextUtils.CreateContext(dataSource);

@@ -55,6 +55,12 @@ namespace Obase.Core.Odm.Builder
         private readonly ProxyTypeGenerationPipelineBuilder _proxyTypeGenerationPipelineBuilder;
 
         /// <summary>
+        ///     配置项登记记录
+        /// </summary>
+        private readonly List<TypeConfigurationRegistration> _registrations =
+            new List<TypeConfigurationRegistration>();
+
+        /// <summary>
         ///     类型解析管道构造器
         /// </summary>
         private readonly TypeAnalyticPipelineBuilder _typeAnalyticPipelineBuilder;
@@ -152,11 +158,60 @@ namespace Obase.Core.Odm.Builder
         public Type ContextType => _contextType;
 
         /// <summary>
+        ///     获取类型配置项字典。键为CLR类型，值为该类型的配置项。
+        ///     同一类型被多次配置时，此处只会保留最后一次生效的配置项，重复与覆盖情况请查看 ConfigurationRegistrations。
+        /// </summary>
+        public IReadOnlyDictionary<Type, StructuralTypeConfiguration> TypeConfigurations => TypeConfigs;
+
+        /// <summary>
+        ///     获取隐式关联型配置器的建造器集合。每调用一次 Association 方法就会新增一个元素。
+        /// </summary>
+        public IReadOnlyList<AssociationConfiguratorBuilder> ImplicitAssociationConfigurators =>
+            _associationConfiguratorBuilders;
+
+        /// <summary>
+        ///     获取被忽略的类型集合。
+        /// </summary>
+        public IReadOnlyCollection<Type> IgnoredTypes => _ignoredTypes;
+
+        /// <summary>
+        ///     获取配置项登记记录，按登记顺序排列。
+        ///     用于判断同一类型是否被重复配置，或被后写的配置覆盖。
+        /// </summary>
+        public IReadOnlyList<TypeConfigurationRegistration> ConfigurationRegistrations => _registrations;
+
+        /// <summary>
+        ///     生成当前配置项状态的快照。
+        ///     可在建造模型前后随时调用，用于审阅配置项是否存在重复、互相覆盖或被忽略的情况。
+        /// </summary>
+        /// <returns>配置项快照</returns>
+        public ModelConfigurationSnapshot CreateConfigurationSnapshot()
+        {
+            return new ModelConfigurationSnapshot(
+                new Dictionary<Type, StructuralTypeConfiguration>(TypeConfigs),
+                _associationConfiguratorBuilders.ToArray(),
+                _ignoredTypes.ToArray(),
+                _registrations.ToArray());
+        }
+
+        /// <summary>
+        ///     记录一次配置项登记。
+        /// </summary>
+        /// <param name="clrType">配置项对应的CLR类型，隐式关联块传null</param>
+        /// <param name="entry">配置入口名称</param>
+        private void RecordRegistration(Type clrType, string entry)
+        {
+            _registrations.Add(new TypeConfigurationRegistration(clrType, entry, _registrations.Count + 1));
+        }
+
+        /// <summary>
         ///     启动一个实体型配置项，如果要启动的实体型配置项未创建则新建一个。
         ///     类型参数TEntity指定该实体型对应的CLR类型（即对象系统中的类型），在建模器中它是配置项的键。
         /// </summary>
         public EntityTypeConfiguration<TEntity> Entity<TEntity>() where TEntity : class
         {
+            //记录配置项登记
+            RecordRegistration(typeof(TEntity), "Entity");
             //未配置
             if (!TypeConfigs.ContainsKey(typeof(TEntity)))
                 TypeConfigs[typeof(TEntity)] = new EntityTypeConfiguration<TEntity>(this);
@@ -176,6 +231,8 @@ namespace Obase.Core.Odm.Builder
         /// </summary>
         public ComplexTypeConfiguration<TComplex> Complex<TComplex>()
         {
+            //记录配置项登记
+            RecordRegistration(typeof(TComplex), "Complex");
             //未配置
             if (!TypeConfigs.ContainsKey(typeof(TComplex)))
                 TypeConfigs[typeof(TComplex)] = new ComplexTypeConfiguration<TComplex>(this);
@@ -197,6 +254,8 @@ namespace Obase.Core.Odm.Builder
         /// </summary>
         public AssociationTypeConfiguration<TAssociation> Association<TAssociation>() where TAssociation : class
         {
+            //记录配置项登记
+            RecordRegistration(typeof(TAssociation), "Association");
             //未配置
             if (!TypeConfigs.ContainsKey(typeof(TAssociation)))
                 TypeConfigs[typeof(TAssociation)] = new AssociationTypeConfiguration<TAssociation>(this);
@@ -218,6 +277,8 @@ namespace Obase.Core.Odm.Builder
         /// <returns>隐式关联型配置器的建造器</returns>
         public AssociationConfiguratorBuilder Association()
         {
+            //记录配置项登记 隐式关联块没有对应的CLR类型
+            RecordRegistration(null, "Association()");
             //每次调用都会新建一个建造器
             var builder = new AssociationConfiguratorBuilder(this);
             _associationConfiguratorBuilders.Add(builder);

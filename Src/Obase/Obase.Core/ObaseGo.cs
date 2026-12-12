@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
+using Obase.Core.Saving;
 
 namespace Obase.Core
 {
@@ -76,6 +77,20 @@ namespace Obase.Core
         {
             var context = ObjectContext;
             context.Attach(obj);
+            context.SaveChanges();
+        }
+
+        /// <summary>
+        ///     创建一个对象上下文,基于它将一组对象登记为待批量插入并立即执行。
+        /// </summary>
+        /// <typeparam name="T">对象的类型。</typeparam>
+        /// <param name="objects">要插入的对象集合。</param>
+        /// <param name="options">批量插入选项,为null时使用默认值。</param>
+        public static void InsertRange<T>(IEnumerable<T> objects, BatchInsertOptions options = null)
+            where T : class
+        {
+            var context = ObjectContext;
+            context.CreateSet<T>().InsertRange(objects, options);
             context.SaveChanges();
         }
 
@@ -178,6 +193,19 @@ namespace Obase.Core
             Expression<Func<T, bool>> filterExpression) where T : class
         {
             return ObjectContext.CreateSet<T>().SetAttributes(newValues, filterExpression);
+        }
+
+        /// <summary>
+        ///     创建一个对象上下文,基于它将一组对象登记为待批量插入并立即执行。
+        /// </summary>
+        /// <typeparam name="T">对象的类型。</typeparam>
+        /// <param name="objects">要插入的对象集合。</param>
+        /// <param name="options">批量插入选项,为null时使用默认值。</param>
+        public void InsertRange<T>(IEnumerable<T> objects, BatchInsertOptions options = null) where T : class
+        {
+            var context = ObjectContext;
+            context.CreateSet<T>().InsertRange(objects, options);
+            context.SaveChanges();
         }
     }
 }

@@ -95,16 +95,23 @@ namespace Obase.Core.Saving
         private void MappComplexAttribute(ComplexAttribute complex, Attribute attribute, object obj,
             IMappingWorkflow mappingWorkflow)
         {
-            //转换值
-            var value = attribute.ValueGetter.GetValue(obj);
-            var realValue = SetNull ? null : value;
-
             var connectionStr = "";
             //如果是minvalue 则表示未设置连接符 按照一般名称处理
             if (complex.MappingConnectionChar != char.MinValue)
                 connectionStr = $"{complex.TargetField}{complex.MappingConnectionChar}";
             //字段全名
             var filedName = $"{connectionStr}{attribute.TargetField}";
+
+            //复杂属性值为空时,所有子字段一律置空(与批量插入路径保持一致)
+            if (obj == null)
+            {
+                mappingWorkflow.SetField(filedName, null);
+                return;
+            }
+
+            //转换值
+            var value = attribute.ValueGetter.GetValue(obj);
+            var realValue = SetNull ? null : value;
 
             mappingWorkflow.SetField(filedName, realValue);
         }
