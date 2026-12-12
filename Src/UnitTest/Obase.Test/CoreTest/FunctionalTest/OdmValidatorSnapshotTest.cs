@@ -28,7 +28,7 @@ namespace Obase.Test.CoreTest.FunctionalTest
         ///     验证通过时应提供模型和配置项快照 ToString 输出结构化的 JSON 摘要
         /// </summary>
         [Test]
-        public void Validate_ValidModel_ExposesModelAndConfiguration()
+        public void ValidateValidModelExposesModelAndConfiguration()
         {
             var result = new ValidModelValidator().Validate();
 
@@ -62,7 +62,7 @@ namespace Obase.Test.CoreTest.FunctionalTest
         ///     验证未通过时模型为null 但配置项快照仍然可用 ToString 摘要报告完整性检查错误
         /// </summary>
         [Test]
-        public void Validate_InvalidModel_StillExposesConfiguration()
+        public void ValidateInvalidModelStillExposesConfiguration()
         {
             var result = new InvalidModelValidator().Validate();
 
@@ -87,7 +87,7 @@ namespace Obase.Test.CoreTest.FunctionalTest
         ///     同一类型被重复配置 先用复杂类型入口再用实体型入口 以及既被忽略又被配置的情况
         /// </summary>
         [Test]
-        public void Validate_ConfigurationSnapshot_ReportsDuplicateOverwriteAndIgnore()
+        public void ValidateConfigurationSnapshotReportsDuplicateOverwriteAndIgnore()
         {
             //同一类型被重复配置 配置项字典只保留一个配置项 但登记记录能反映出配置了两次
             var repeatResult = new RepeatEntityValidator().Validate();
@@ -128,7 +128,7 @@ namespace Obase.Test.CoreTest.FunctionalTest
         ///     两个建造器的关联端标签相同 建造后模型里会多出一个没有被任何引用元素使用的关联型
         /// </summary>
         [Test]
-        public void Validate_ImplicitAssociationConfiguredTwice_EndsTagDuplicated()
+        public void ValidateImplicitAssociationConfiguredTwiceEndsTagDuplicated()
         {
             var result = new DuplicateImplicitAssociationValidator().Validate();
 

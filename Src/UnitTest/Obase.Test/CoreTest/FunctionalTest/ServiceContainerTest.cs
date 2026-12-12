@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -35,7 +35,7 @@ public class ServiceContainerTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void Container_ResolvesRegisteredServices(EDataSource dataSource)
+    public void ContainerResolvesRegisteredServices(EDataSource dataSource)
     {
         var container = GetContainer(dataSource);
 
@@ -73,7 +73,7 @@ public class ServiceContainerTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void Container_CreatesInstancesFromFactories(EDataSource dataSource)
+    public void ContainerCreatesInstancesFromFactories(EDataSource dataSource)
     {
         var container = GetContainer(dataSource);
 
@@ -90,7 +90,7 @@ public class ServiceContainerTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void Container_ResolvesGenericServices(EDataSource dataSource)
+    public void ContainerResolvesGenericServices(EDataSource dataSource)
     {
         var container = GetContainer(dataSource);
 
@@ -114,7 +114,7 @@ public class ServiceContainerTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void Container_ReportsResolutionErrors(EDataSource dataSource)
+    public void ContainerReportsResolutionErrors(EDataSource dataSource)
     {
         var container = GetContainer(dataSource);
 
@@ -148,7 +148,7 @@ public class ServiceContainerTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void Container_ResolvesSingletonConcurrently(EDataSource dataSource)
+    public void ContainerResolvesSingletonConcurrently(EDataSource dataSource)
     {
         var container = GetContainer(dataSource);
         //单例可能在别的用例里已经创建过 这里只验证并发解析不会重复创建
@@ -176,7 +176,7 @@ public class ServiceContainerTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void Scope_OwnsTransientsAndIsolatesSiblingScopes(EDataSource dataSource)
+    public void ScopeOwnsTransientsAndIsolatesSiblingScopes(EDataSource dataSource)
     {
         var container = GetContainer(dataSource);
 
@@ -270,7 +270,7 @@ public class ServiceContainerTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void Scope_DisposesInNestingOrderAndRejectsClosedScope(EDataSource dataSource)
+    public void ScopeDisposesInNestingOrderAndRejectsClosedScope(EDataSource dataSource)
     {
         var container = GetContainer(dataSource);
 
@@ -342,7 +342,7 @@ public class ServiceContainerTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void Scoped_SingletonLifecycle(EDataSource dataSource)
+    public void ScopedSingletonLifecycle(EDataSource dataSource)
     {
         var container = GetContainer(dataSource);
 

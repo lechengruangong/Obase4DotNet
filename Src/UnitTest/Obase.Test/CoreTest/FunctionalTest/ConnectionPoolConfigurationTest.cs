@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Microsoft.Data.Sqlite;
 using Obase.Core;
@@ -65,7 +65,7 @@ public class ConnectionPoolConfigurationTest
     ///     配置项有效时 连接池策略应当采用配置的值
     /// </summary>
     [Test]
-    public void PoolPolicy_AppliesConfiguredValues()
+    public void PoolPolicyAppliesConfiguredValues()
     {
         RegisterConfiguration<CustomConfigurationContext>(new PoolConfiguration
         {
@@ -99,7 +99,7 @@ public class ConnectionPoolConfigurationTest
     ///     配置项为无效值(空字符串 零 负数 空引用)时 连接池策略应当回落到默认值
     /// </summary>
     [Test]
-    public void PoolPolicy_FallsBackToDefaultsWhenConfiguredValuesAreInvalid()
+    public void PoolPolicyFallsBackToDefaultsWhenConfiguredValuesAreInvalid()
     {
         RegisterConfiguration<InvalidConfigurationContext>(new PoolConfiguration
         {
@@ -133,7 +133,7 @@ public class ConnectionPoolConfigurationTest
     ///     未注册连接池配置时 连接池策略应当使用默认值
     /// </summary>
     [Test]
-    public void PoolPolicy_UsesDefaultsWhenNoConfigurationRegistered()
+    public void PoolPolicyUsesDefaultsWhenNoConfigurationRegistered()
     {
         var policy = CreatePool(typeof(NoConfigurationContext)).Policy;
 
@@ -154,7 +154,7 @@ public class ConnectionPoolConfigurationTest
     ///     .NET版连接池不支持最大生存期 泄漏检测 自动提交与只读 配置了也不影响建池与其他策略值
     /// </summary>
     [Test]
-    public void PoolPolicy_IgnoresOptionsUnsupportedByDotNetPool()
+    public void PoolPolicyIgnoresOptionsUnsupportedByDotNetPool()
     {
         RegisterConfiguration<UnsupportedOptionContext>(new PoolConfiguration
         {
@@ -187,7 +187,7 @@ public class ConnectionPoolConfigurationTest
     ///     保活时间换算为后台检查间隔 不足一秒按五秒计算 其余向上取整到秒
     /// </summary>
     [Test]
-    public void PoolPolicy_ConvertsKeepaliveTimeToCheckAvailableInterval()
+    public void PoolPolicyConvertsKeepaliveTimeToCheckAvailableInterval()
     {
         RegisterConfiguration<ShortKeepaliveContext>(new PoolConfiguration
         {
@@ -218,7 +218,7 @@ public class ConnectionPoolConfigurationTest
     ///     测试基础设施中的连接池配置实现 其属性值应当与构造参数一致
     /// </summary>
     [Test]
-    public void ObaseConnectionPoolConfiguration_ExposesExpectedValues()
+    public void ObaseConnectionPoolConfigurationExposesExpectedValues()
     {
         var configuration = new ObaseConnectionPoolConfiguration("测试连接池");
 
