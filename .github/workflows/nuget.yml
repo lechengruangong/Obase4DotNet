@@ -187,7 +187,15 @@ jobs:
             echo "Release $VERSION 已存在，跳过创建"
             exit 0
           fi
-          gh release create "$VERSION" \
-            --title "${VERSION}正式版" \
-            --notes-file "ChangeLogs/${VERSION}.md" \
-            --target "$GITHUB_SHA"
+          if git ls-remote --tags origin "refs/tags/$VERSION" | grep -q .; then
+            # Tag 已存在（例如上次只删除了 Release），直接在该 Tag 上创建 Release
+            gh release create "$VERSION" \
+              --title "${VERSION}正式版" \
+              --notes-file "ChangeLogs/${VERSION}.md"
+          else
+            # Tag 不存在时，在本次合并提交上创建 Tag 和 Release
+            gh release create "$VERSION" \
+              --title "${VERSION}正式版" \
+              --notes-file "ChangeLogs/${VERSION}.md" \
+              --target "$GITHUB_SHA"
+          fi
