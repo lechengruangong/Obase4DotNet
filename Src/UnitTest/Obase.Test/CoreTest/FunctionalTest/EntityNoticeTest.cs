@@ -119,11 +119,10 @@ public class EntityNoticeTest
 
         //直接修改对象
         context.CreateSet<NoticeStudentInfo>().SetAttributes(
-            new[]
-            {
+            [
                 new KeyValuePair<string, object>("Background", "极度强大"),
                 new KeyValuePair<string, object>("Description", "无法估计")
-            },
+            ],
             p => p.StudentId == 888);
 
         //读取直接修改通知
@@ -194,7 +193,7 @@ public class EntityNoticeTest
             //启用修改消息通知
             context.EnableChangeNotice();
             //批量插入
-            context.CreateSet<NoticeStudentInfo>().InsertRange(new[] { studentInfo });
+            context.CreateSet<NoticeStudentInfo>().InsertRange([studentInfo]);
             context.SaveChanges();
 
             //读取变更通知 应当是创建通知

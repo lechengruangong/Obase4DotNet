@@ -257,7 +257,6 @@ namespace Obase.Providers.Sql
                 options.MaxRowsPerStatement);
             var columns = metadata.Columns.Select(p => p.TargetField).ToList();
 
-            var affected = 0;
             var identities = new List<object>();
             for (var offset = 0; offset < objects.Count; offset += rowsPerChunk)
             {
@@ -293,7 +292,6 @@ namespace Obase.Providers.Sql
                     if (isPerRow)
                     {
                         //一次往返执行N条语句 逐结果集读回标识 只认FieldCount==1的结果集
-                        affected += chunkCount;
                         using (var reader = _sqlExecutor.ExecuteReader(sqlStr, sqlParameters.ToArray()))
                         {
                             do
@@ -314,27 +312,22 @@ namespace Obase.Providers.Sql
                                 while (reader.Read())
                                     identities.Add(IdentityRetriever.Convert(reader.GetValue(0), metadata.KeyType));
                             }
-
-                            affected += chunkCount;
                         }
                         catch (DbException) when (sourceType == EDataSource.Sqlite)
                         {
                             //旧版Sqlite不支持RETURNING:退回算术反推 重新执行一次插入
-                            affected += _sqlExecutor.Execute(sqlStr, sqlParameters.ToArray());
+                            _sqlExecutor.Execute(sqlStr, sqlParameters.ToArray());
                             identities.AddRange(IdentityRetriever.BuildByArithmetic(sourceType,
-                                _sqlExecutor.ExecuteScalar(IdentityRetriever.LastIdentitySql(sourceType),
-                                    new IDataParameter[0]), affected, metadata.KeyType));
+                                _sqlExecutor.ExecuteScalar(IdentityRetriever.LastIdentitySql(sourceType), Array.Empty<IDataParameter>()), chunkCount, metadata.KeyType));
                         }
                     }
                     else
                     {
-                        affected += _sqlExecutor.Execute(sqlStr, sqlParameters.ToArray());
+                        _sqlExecutor.Execute(sqlStr, sqlParameters.ToArray());
                         if (needIdentity && IdentityRetriever.SupportsArithmetic(sourceType))
                             identities.AddRange(IdentityRetriever.BuildByArithmetic(sourceType,
-                                _sqlExecutor.ExecuteScalar(IdentityRetriever.LastIdentitySql(sourceType),
-                                    new IDataParameter[0]), chunkCount, metadata.KeyType));
+                                _sqlExecutor.ExecuteScalar(IdentityRetriever.LastIdentitySql(sourceType), Array.Empty<IDataParameter>()), chunkCount, metadata.KeyType));
                     }
-
                     watch.Stop();
                     postexecutionCallback?.Invoke(new PostExecuteCommandEventArgs(sql,
                         (int)watch.ElapsedMilliseconds, chunkCount));
@@ -352,7 +345,7 @@ namespace Obase.Providers.Sql
                 throw new InvalidOperationException(
                     $"批量插入取回的标识数量{identities.Count}与对象数量{objects.Count}不一致,无法回填主键.");
 
-            return new BatchInsertResult(affected, identities);
+            return new BatchInsertResult(identities);
         }
 
         #endregion

@@ -53,7 +53,7 @@ public class ComplexAttributeNullTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void Save_ComplexAttributeNull_WritesNull(EDataSource dataSource)
+    public void SaveComplexAttributeNullWritesNullTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
 
@@ -77,7 +77,7 @@ public class ComplexAttributeNullTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void Save_ComplexAttributeNotNull_WritesValues(EDataSource dataSource)
+    public void SaveComplexAttributeNotNullWritesValuesTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
 

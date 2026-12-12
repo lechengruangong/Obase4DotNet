@@ -20,26 +20,11 @@ namespace Obase.Core.Saving
         /// <summary>
         ///     创建批量插入结果实例。
         /// </summary>
-        /// <param name="affectedCount">受影响的行数。</param>
-        public BatchInsertResult(int affectedCount) : this(affectedCount, null)
-        {
-        }
-
-        /// <summary>
-        ///     创建批量插入结果实例。
-        /// </summary>
-        /// <param name="affectedCount">受影响的行数。</param>
         /// <param name="identities">取回的标识(按插入顺序),未取回时为空集合。</param>
-        public BatchInsertResult(int affectedCount, IReadOnlyList<object> identities)
+        public BatchInsertResult(IReadOnlyList<object> identities = null)
         {
-            AffectedCount = affectedCount;
             Identities = identities ?? Array.Empty<object>();
         }
-
-        /// <summary>
-        ///     获取受影响的行数。
-        /// </summary>
-        public int AffectedCount { get; }
 
         /// <summary>
         ///     获取取回的标识(按插入顺序)。未取回时为空集合。
@@ -49,7 +34,7 @@ namespace Obase.Core.Saving
         /// <summary>
         ///     获取一个空结果。
         /// </summary>
-        public static BatchInsertResult Empty => new BatchInsertResult(0);
+        public static BatchInsertResult Empty => new BatchInsertResult();
 
         /// <summary>
         ///     累加两个批量插入结果。
@@ -61,15 +46,13 @@ namespace Obase.Core.Saving
         {
             if (left == null) return right ?? Empty;
             if (right == null) return left;
-
-            var affected = left.AffectedCount + right.AffectedCount;
-            if (left.Identities.Count == 0) return new BatchInsertResult(affected, right.Identities);
-            if (right.Identities.Count == 0) return new BatchInsertResult(affected, left.Identities);
+            if (left.Identities.Count == 0) return right;
+            if (right.Identities.Count == 0) return left;
 
             var identities = new List<object>(left.Identities.Count + right.Identities.Count);
             identities.AddRange(left.Identities);
             identities.AddRange(right.Identities);
-            return new BatchInsertResult(affected, identities);
+            return new BatchInsertResult(identities);
         }
     }
 }

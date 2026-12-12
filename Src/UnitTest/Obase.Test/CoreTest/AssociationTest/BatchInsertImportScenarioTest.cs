@@ -72,7 +72,7 @@ public class BatchInsertImportScenarioTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void Import_QuestionsAndOptions_TwoPhases(EDataSource dataSource)
+    public void ImportQuestionsAndOptionsTwoPhasesTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
         //本夹具的两个用例共用两张表 每个用例开始前清空
@@ -135,7 +135,7 @@ public class BatchInsertImportScenarioTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void Import_FallbackByReadBack_NoneRetrieval(EDataSource dataSource)
+    public void ImportFallbackByReadBackNoneRetrievalTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
         //本夹具的两个用例共用两张表 每个用例开始前清空

@@ -1197,11 +1197,11 @@ namespace Obase.Core.Saving
                     var canBatch = storageProvider is IBatchInsertStorageProvider batchProvider &&
                                    batchProvider.SupportsBatchInsert(objectType, options);
                     if (canBatch)
-                        result = result + ((IBatchInsertStorageProvider)storageProvider).BatchInsert(objectType,
+                        result += ((IBatchInsertStorageProvider)storageProvider).BatchInsert(objectType,
                             objects, options, args => _savingPreExecuteCommand?.Invoke(this, args),
                             args => _savingPostExecuteCommand?.Invoke(this, args));
                     else
-                        result = result + FallbackBatchInsert(storageProvider, objectType, objects);
+                        result += FallbackBatchInsert(storageProvider, objectType, objects);
 
                     if (!isOutTrBegun)
                         storageProvider.CommitTransaction();
@@ -1253,7 +1253,6 @@ namespace Obase.Core.Saving
         private BatchInsertResult FallbackBatchInsert(IStorageProvider storageProvider, ObjectType objectType,
             IList<object> objects)
         {
-            var affected = 0;
             foreach (var obj in objects)
             {
                 var unit = BuildTempMappingUnit(obj);
@@ -1261,10 +1260,9 @@ namespace Obase.Core.Saving
                 unit.SaveNew(workflow, _model,
                     args => _savingPreExecuteCommand?.Invoke(this, args),
                     args => _savingPostExecuteCommand?.Invoke(this, args));
-                affected++;
             }
 
-            return new BatchInsertResult(affected);
+            return BatchInsertResult.Empty;
         }
 
         #endregion

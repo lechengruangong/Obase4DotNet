@@ -46,7 +46,7 @@ public class SimpleTypeEnumerableTest
                     DoubleNumber = (float)Math.Pow(Math.PI, i),
                     Time = new TimeSpan(0, 8, 40, 0),
                     String = $"{i}号字符串",
-                    Strings = new[] { $"{i - 1}", $"{i}", $"{i + 1}" }
+                    Strings = [$"{i - 1}", $"{i}", $"{i + 1}"]
                 });
 
             context.SaveChanges();
@@ -180,20 +180,23 @@ public class SimpleTypeEnumerableTest
         //定义一个本地的int列表
         var intList = new List<int> { 1, 2, 3, 4 };
         //使用这个列表进行Contains查询
-        containsResult = context.CreateSet<JavaBean>().Where(p => intList.Contains(p.IntNumber)).ToList();
+        containsResult = [.. context.CreateSet<JavaBean>().Where(p => intList.Contains(p.IntNumber))];
         //有4个
         Assert.That(containsResult.Count, Is.EqualTo(4));
 
         //定义一个本地的int数组 与上面intList(集合)用例对应的数组版本
         var intArray = new[] { 1, 2, 3, 4 };
         //使用这个数组进行Contains查询
-        containsResult = context.CreateSet<JavaBean>().Where(p => intArray.Contains(p.IntNumber)).ToList();
+        containsResult = [.. context.CreateSet<JavaBean>().Where(p => intArray.Contains(p.IntNumber))];
         //有4个
         Assert.That(containsResult.Count, Is.EqualTo(4));
 
         //用一个对象集的投影结果进行Contains查询
-        containsResult = context.CreateSet<JavaBean>().Where(p =>
-            context.CreateSet<JavaBean>().Where(q => q.Bool).Select(q => q.IntNumber).Contains(p.IntNumber)).ToList();
+        containsResult =
+        [
+            .. context.CreateSet<JavaBean>().Where(p =>
+                context.CreateSet<JavaBean>().Where(q => q.Bool).Select(q => q.IntNumber).Contains(p.IntNumber))
+        ];
         //有10个
         Assert.That(containsResult.Count, Is.EqualTo(10));
 
@@ -206,26 +209,29 @@ public class SimpleTypeEnumerableTest
             new() { StudentId = 8 }
         };
         //直接将本地IQueryable作为Contains的调用方传入 如果是可以支持的 就会正常执行 否则会抛出异常
-        containsResult = context.CreateSet<JavaBean>()
-            .Where(p => studentList.Where(q => q.ClassId >= 0).Select(q => q.StudentId).Contains(p.IntNumber)).ToList();
+        containsResult =
+        [
+            .. context.CreateSet<JavaBean>()
+                .Where(p => studentList.Where(q => q.ClassId >= 0).Select(q => q.StudentId).Contains(p.IntNumber))
+        ];
         //有4个
         Assert.That(containsResult.Count, Is.EqualTo(4));
 
         //字符串属性本身的Contains子串匹配(与StartWithAndEndsWithTest的String.StartsWith/EndsWith用例对应)
         //末尾数字为2的编号(2号、12号)的String属性包含"2号字" 其余不包含
-        containsResult = context.CreateSet<JavaBean>().Where(p => p.String.Contains("2号字")).ToList();
+        containsResult = [.. context.CreateSet<JavaBean>().Where(p => p.String.Contains("2号字"))];
         //有2个
         Assert.That(containsResult.Count, Is.EqualTo(2));
         //取反(使用== false形式, 与WhereTest中数组Contains的取反用法保持一致)
-        containsResult = context.CreateSet<JavaBean>().Where(p => p.String.Contains("2号字") == false).ToList();
+        containsResult = [.. context.CreateSet<JavaBean>().Where(p => p.String.Contains("2号字") == false)];
         //其余18个不包含
         Assert.That(containsResult.Count, Is.EqualTo(18));
         //一元取反!形式 与== false语义一致(回归: MySQL中!优先级高于LIKE, 曾导致(!col LIKE x)被解析为(!col) LIKE x而恒false)
-        containsResult = context.CreateSet<JavaBean>().Where(p => !p.String.Contains("2号字")).ToList();
+        containsResult = [.. context.CreateSet<JavaBean>().Where(p => !p.String.Contains("2号字"))];
         //其余18个不包含
         Assert.That(containsResult.Count, Is.EqualTo(18));
         //数组Contains的一元取反
-        containsResult = context.CreateSet<JavaBean>().Where(p => !p.Strings.Contains("2")).ToList();
+        containsResult = [.. context.CreateSet<JavaBean>().Where(p => !p.Strings.Contains("2"))];
         //有12个不包含
         Assert.That(containsResult.Count, Is.EqualTo(12));
     }
@@ -587,7 +593,7 @@ public class SimpleTypeEnumerableTest
         Assert.That(orderResult.Count, Is.EqualTo(20));
         Assert.That(orderResult.Last().IntNumber, Is.EqualTo(1));
         //非覆盖式排序 两个生效
-        orderResult = context.CreateSet<JavaBean>().OrderBy(p => p.Time).ThenByDescending(p => p.IntNumber).ToList();
+        orderResult = [.. context.CreateSet<JavaBean>().OrderBy(p => p.Time).ThenByDescending(p => p.IntNumber)];
         //有20个对象 最后一个是1
         Assert.That(orderResult.Count, Is.EqualTo(20));
         Assert.That(orderResult.Last().IntNumber, Is.EqualTo(1));
@@ -732,63 +738,69 @@ public class SimpleTypeEnumerableTest
         Assert.That(whereResult.Count, Is.EqualTo(9));
         //几种布尔值的查询
         //常量布尔值
-        whereResult = context.CreateSet<JavaBean>().Where(p => true).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => true)];
         //有20个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(20));
         //字段与常量比较
-        whereResult = context.CreateSet<JavaBean>().Where(p => p.Bool != true).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => p.Bool != true)];
         //有10个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(10));
 
-        whereResult = context.CreateSet<JavaBean>().Where(p => p.Bool == false).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => p.Bool == false)];
         //有10个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(10));
 
         //字段和其他条件组合
-        whereResult = context.CreateSet<JavaBean>().Where(p => p.Bool && p.IntNumber > 0).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => p.Bool && p.IntNumber > 0)];
         //有10个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(10));
 
-        whereResult = context.CreateSet<JavaBean>().Where(p => !p.Bool && p.IntNumber > 0).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => !p.Bool && p.IntNumber > 0)];
         //有10个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(10));
 
         //几种布尔值的组合
-        whereResult = context.CreateSet<JavaBean>()
-            .Where(p => !p.Bool || p.Bool || p.Bool == false || p.Bool == true || p.IntNumber != 0).ToList();
+        whereResult =
+        [
+            .. context.CreateSet<JavaBean>()
+                .Where(p => !p.Bool || p.Bool || p.Bool == false || p.Bool == true || p.IntNumber != 0)
+        ];
         //有20个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(20));
 
         //常数表达式置于比较前方
-        whereResult = context.CreateSet<JavaBean>()
-            .Where(p => 0 < p.IntNumber && 987 < p.DecimalNumber && p.Strings.Contains("2") == false).ToList();
+        whereResult =
+        [
+            .. context.CreateSet<JavaBean>()
+                .Where(p => 0 < p.IntNumber && 987 < p.DecimalNumber && p.Strings.Contains("2") == false)
+        ];
         //有9个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(9));
         //几种其他类型的前置
-        whereResult = context.CreateSet<JavaBean>().Where(p => null != p.String).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => null != p.String)];
         //有20个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(20));
 
-        whereResult = context.CreateSet<JavaBean>().Where(p => "" != p.String).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => "" != p.String)];
         //有20个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(20));
 
-        whereResult = context.CreateSet<JavaBean>().Where(p => true != !p.Bool).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => true != !p.Bool)];
         //有10个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(10));
 
         //测试普通的转换表达式
-        whereResult = context.CreateSet<JavaBean>().Where(p => (long)p.DoubleNumber > 0L).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => (long)p.DoubleNumber > 0L)];
         //有20个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(20));
 
         //测试查询时间
-        whereResult = context.CreateSet<JavaBean>().Where(p => p.DateTime < DateTime.Now).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => p.DateTime < DateTime.Now)];
         //有20个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(20));
 
         //测试DateTime默认值
-        whereResult = context.CreateSet<JavaBean>().Where(p => p.Date == DateTime.MinValue).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => p.Date == DateTime.MinValue)];
         //有20个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(20));
 
@@ -797,8 +809,11 @@ public class SimpleTypeEnumerableTest
         expression = expression.And(p => p.DecimalNumber > 987);
         expression = expression.Or(p => p.IntNumber == 0);
         expression = expression.And(p => p.Strings.Contains("2") == false);
-        whereResult = context.CreateSet<JavaBean>()
-            .Where(expression).ToList();
+        whereResult =
+        [
+            .. context.CreateSet<JavaBean>()
+                .Where(expression)
+        ];
         //有9个对象满足条件
         Assert.That(whereResult.Count, Is.EqualTo(9));
     }

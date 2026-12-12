@@ -25,14 +25,13 @@ namespace Obase.Core.Saving
         ///     创建批量插入元数据实例。
         /// </summary>
         private BatchInsertMetadata(string targetTable, List<BatchInsertColumn> columns, bool hasSelfIncreasedKey,
-            string keyTargetField, Type keyType, int keyIndex)
+            string keyTargetField, Type keyType)
         {
             TargetTable = targetTable;
             Columns = columns;
             HasSelfIncreasedKey = hasSelfIncreasedKey;
             KeyTargetField = keyTargetField;
             KeyType = keyType;
-            KeyIndex = keyIndex;
         }
 
         /// <summary>
@@ -61,11 +60,6 @@ namespace Obase.Core.Saving
         public Type KeyType { get; }
 
         /// <summary>
-        ///     获取自增主键在列集合中的下标,未参与时不小于0。
-        /// </summary>
-        public int KeyIndex { get; }
-
-        /// <summary>
         ///     为指定的对象类型创建批量插入元数据。
         /// </summary>
         /// <param name="objectType">对象类型。</param>
@@ -77,7 +71,6 @@ namespace Obase.Core.Saving
             var columns = new List<BatchInsertColumn>();
             string keyTargetField = null;
             Type keyType = null;
-            var keyIndex = -1;
             var hasSelfIncreasedKey = false;
 
             //排序键与ObjectMapper一致:按元素类型排序
@@ -135,13 +128,12 @@ namespace Obase.Core.Saving
             {
                 keyTargetField = entityType.KeyFields[0];
                 keyType = entityType.FindAttributeByTargetField(keyTargetField)?.DataType;
-                keyIndex = columns.FindIndex(p => p.TargetField == keyTargetField);
-                //自增键排除了DbGenerateValue,keyIndex通常为-1
+                //自增键排除了DbGenerateValue,列集合中通常不含自增键
                 hasSelfIncreasedKey = true;
             }
 
             return new BatchInsertMetadata(objectType.TargetTable, columns, hasSelfIncreasedKey, keyTargetField,
-                keyType, keyIndex);
+                keyType);
         }
     }
 }

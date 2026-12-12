@@ -89,7 +89,7 @@ public class LogicDeletionTest
         context.SaveChanges();
 
         //查询
-        list = context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>().ToList();
+        list = [.. context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>()];
 
         //有4个
         Assert.That(list.Count, Is.EqualTo(4));
@@ -98,7 +98,7 @@ public class LogicDeletionTest
         context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>().DeleteLogically(p => p.IntNumber <= 5);
 
         //查询
-        list = context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>().ToList();
+        list = [.. context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>()];
 
         //有2个
         Assert.That(list.Count, Is.EqualTo(2));
@@ -108,7 +108,7 @@ public class LogicDeletionTest
             .RecoveryLogically(p => p.IntNumber >= 0);
 
         //查询
-        list = context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>().ToList();
+        list = [.. context.CreateSet<Obase.AddonTest.Domain.LogicDeletion.LogicDeletion>()];
 
         //有20个
         Assert.That(list.Count, Is.EqualTo(20));

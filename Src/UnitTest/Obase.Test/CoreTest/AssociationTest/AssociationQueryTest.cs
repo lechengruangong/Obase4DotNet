@@ -244,9 +244,11 @@ public class AssociationQueryTest
 
         context = ContextUtils.CreateContext(dataSource);
         //测试连续Include后无其他Op
-        classes = context.CreateSet<Class>().Include(p => p.ClassTeachers).Include(p => p.Students)
-            .Include(p => p.School)
-            .ToList();
+        classes =
+        [
+            .. context.CreateSet<Class>().Include(p => p.ClassTeachers).Include(p => p.Students)
+                .Include(p => p.School)
+        ];
         //可以获取到任课教师 学生 学校
         Assert.That(classes.FirstOrDefault(), Is.Not.Null);
         Assert.That(classes[0].Students, Is.Not.Null);
@@ -481,8 +483,11 @@ public class AssociationQueryTest
         Assert.That(classIncludeSelect[0].School, Is.Not.Null);
 
         //classIncludeSelect也可以改写为A.Select(B).Include(B.C)
-        classIncludeSelect = context.CreateSet<Student>().Where(p => p.StudentId > 0).Skip(0).Take(1)
-            .Select(p => p.Class).Include(p => p.School).ToList();
+        classIncludeSelect =
+        [
+            .. context.CreateSet<Student>().Where(p => p.StudentId > 0).Skip(0).Take(1)
+                .Select(p => p.Class).Include(p => p.School)
+        ];
         //投影后是1个学生 且加载了学校
         Assert.That(classIncludeSelect.Count, Is.EqualTo(1));
         Assert.That(classIncludeSelect[0].School, Is.Not.Null);
@@ -571,13 +576,13 @@ public class AssociationQueryTest
         Assert.That(students.Count, Is.EqualTo(1));
 
         //用学生信息的背景包含学生
-        students = context.CreateSet<Student>().Where(p => p.StudentInfo.Background.Contains("不普通")).ToList();
+        students = [.. context.CreateSet<Student>().Where(p => p.StudentInfo.Background.Contains("不普通"))];
         //有一个学生
         Assert.That(students, Is.Not.Null);
         Assert.That(students.Count, Is.EqualTo(1));
 
         //用之前查询的ID查询学生
-        students = context.CreateSet<Student>().Where(p => p.StudentInfo.StudentId == queryStudent.StudentId).ToList();
+        students = [.. context.CreateSet<Student>().Where(p => p.StudentInfo.StudentId == queryStudent.StudentId)];
         //有一个学生
         Assert.That(students, Is.Not.Null);
         Assert.That(students.Count, Is.EqualTo(1));

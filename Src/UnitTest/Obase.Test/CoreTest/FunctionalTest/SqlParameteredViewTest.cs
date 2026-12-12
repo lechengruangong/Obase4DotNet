@@ -44,7 +44,7 @@ public class SqlParameteredViewTest
                     Time = new TimeSpan(0, 8, 40, 0),
                     Date = DateTime.Now,
                     String = $"{i}号字符串",
-                    Strings = new[] { $"{i - 1}", $"{i}", $"{i + 1}" }
+                    Strings = [$"{i - 1}", $"{i}", $"{i + 1}"]
                 });
 
             context.SaveChanges();
@@ -82,22 +82,25 @@ public class SqlParameteredViewTest
 
         Assert.That(whereResult.Count, Is.EqualTo(9));
         //测试几种布尔值的查询
-        whereResult = context.CreateSet<JavaBean>().Where(p => true).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => true)];
 
         Assert.That(whereResult.Count, Is.EqualTo(20));
 
         //测试常数表达式置于比较前方
-        whereResult = context.CreateSet<JavaBean>()
-            .Where(p => 0 < p.IntNumber && 987 < p.DecimalNumber && p.Strings.Contains("2") == false).ToList();
+        whereResult =
+        [
+            .. context.CreateSet<JavaBean>()
+                .Where(p => 0 < p.IntNumber && 987 < p.DecimalNumber && p.Strings.Contains("2") == false)
+        ];
 
         Assert.That(whereResult.Count, Is.EqualTo(9));
 
         //测试几种取空
-        whereResult = context.CreateSet<JavaBean>().Where(p => null != p.String).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => null != p.String)];
 
         Assert.That(whereResult.Count, Is.EqualTo(20));
 
-        whereResult = context.CreateSet<JavaBean>().Where(p => "" != p.String).ToList();
+        whereResult = [.. context.CreateSet<JavaBean>().Where(p => "" != p.String)];
 
         Assert.That(whereResult.Count, Is.EqualTo(20));
     }

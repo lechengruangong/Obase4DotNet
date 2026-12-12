@@ -69,7 +69,7 @@ public class BatchInsertSimpleTypeTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void InsertRange_SingleType_ComparesPerformance(EDataSource dataSource)
+    public void InsertRangeSingleTypeComparesPerformanceTest(EDataSource dataSource)
     {
         //清空本次范围的数据
         var cleanupContext = ContextUtils.CreateContext(dataSource);
@@ -139,9 +139,9 @@ public class BatchInsertSimpleTypeTest
                 String = $"批量插入-{i}",
                 Bool = i % 2 == 0,
                 Guid = Guid.NewGuid(),
-                Strings = new[] { "a", "b" },
-                Numbers = new List<long> { i },
-                NullableNumbers = new List<long?> { i }
+                Strings = ["a", "b"],
+                Numbers = [i],
+                NullableNumbers = [i]
             });
         return beans;
     }

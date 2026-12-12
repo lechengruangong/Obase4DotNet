@@ -20,7 +20,7 @@ public class ConnectionPoolConfigurationTest
     /// <summary>
     ///     本次测试创建的连接池
     /// </summary>
-    private readonly List<DbConnectionPool> _pools = new List<DbConnectionPool>();
+    private readonly List<DbConnectionPool> _pools = [];
 
     /// <summary>
     ///     释放测试创建的连接池

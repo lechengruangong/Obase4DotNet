@@ -50,9 +50,9 @@ public class SimpleTypeAttributeUpdateTest
                 Time = new TimeSpan(0, 8, 40, 0),
                 Date = DateTime.Now,
                 String = "初始字符串",
-                Strings = new[] { "A" },
-                Numbers = new List<long> { 1L },
-                NullableNumbers = new List<long?> { 1L }
+                Strings = ["A"],
+                Numbers = [1L],
+                NullableNumbers = [1L]
             });
             context.Attach(new NullableJavaBean
             {
@@ -91,25 +91,22 @@ public class SimpleTypeAttributeUpdateTest
         var context = ContextUtils.CreateContext(dataSource);
 
         //多个属性同时增量 键为属性名称
-        var affected = context.CreateSet<JavaBean>().IncreaseAttributes(new[]
-        {
+        var affected = context.CreateSet<JavaBean>().IncreaseAttributes([
             new KeyValuePair<string, object>(nameof(JavaBean.LongNumber), 5L),
             new KeyValuePair<string, object>(nameof(JavaBean.DoubleNumber), 0.5D)
-        }, p => p.IntNumber == Key);
+        ], p => p.IntNumber == Key);
         Assert.That(affected, Is.EqualTo(1));
 
         //键也可以是映射字段名
-        var fieldAffected = context.CreateSet<JavaBean>().IncreaseAttributes(new[]
-        {
+        var fieldAffected = context.CreateSet<JavaBean>().IncreaseAttributes([
             new KeyValuePair<string, object>("field_mapping_number", 5)
-        }, p => p.IntNumber == Key);
+        ], p => p.IntNumber == Key);
         Assert.That(fieldAffected, Is.EqualTo(1));
 
         //可空值类型的属性同样支持增量
-        var nullableAffected = context.CreateSet<NullableJavaBean>().IncreaseAttributes(new[]
-        {
+        var nullableAffected = context.CreateSet<NullableJavaBean>().IncreaseAttributes([
             new KeyValuePair<string, object>(nameof(NullableJavaBean.LongNumber), 3L)
-        }, p => p.IntNumber == Key);
+        ], p => p.IntNumber == Key);
         Assert.That(nullableAffected, Is.EqualTo(1));
 
         //不存在的属性名 应抛出参数异常
@@ -143,25 +140,22 @@ public class SimpleTypeAttributeUpdateTest
         var context = ContextUtils.CreateContext(dataSource);
 
         //多个属性同时设值 键为属性名称
-        var affected = context.CreateSet<JavaBean>().SetAttributes(new[]
-        {
+        var affected = context.CreateSet<JavaBean>().SetAttributes([
             new KeyValuePair<string, object>(nameof(JavaBean.String), "更新后的字符串"),
             new KeyValuePair<string, object>(nameof(JavaBean.Bool), true)
-        }, p => p.IntNumber == Key);
+        ], p => p.IntNumber == Key);
         Assert.That(affected, Is.EqualTo(1));
 
         //键也可以是映射字段名
-        var fieldAffected = context.CreateSet<JavaBean>().SetAttributes(new[]
-        {
+        var fieldAffected = context.CreateSet<JavaBean>().SetAttributes([
             new KeyValuePair<string, object>("field_mapping_number", 100)
-        }, p => p.IntNumber == Key);
+        ], p => p.IntNumber == Key);
         Assert.That(fieldAffected, Is.EqualTo(1));
 
         //可空值类型的属性同样支持设值
-        var nullableAffected = context.CreateSet<NullableJavaBean>().SetAttributes(new[]
-        {
+        var nullableAffected = context.CreateSet<NullableJavaBean>().SetAttributes([
             new KeyValuePair<string, object>(nameof(NullableJavaBean.LongNumber), 42L)
-        }, p => p.IntNumber == Key);
+        ], p => p.IntNumber == Key);
         Assert.That(nullableAffected, Is.EqualTo(1));
 
         //不存在的属性名 应抛出参数异常

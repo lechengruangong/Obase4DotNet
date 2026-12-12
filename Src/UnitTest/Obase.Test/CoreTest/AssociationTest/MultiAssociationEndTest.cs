@@ -151,7 +151,7 @@ public class MultiAssociationEndTest
         productList.ForEach(product =>
         {
             product.PropertyTakingValues =
-                product.PropertyTakingValues.OrderBy(p => p.PropertyValueCode).ToList();
+                [.. product.PropertyTakingValues.OrderBy(p => p.PropertyValueCode)];
         });
 
         //有两个商品
@@ -257,7 +257,7 @@ public class MultiAssociationEndTest
         productList.ForEach(product =>
         {
             product.PropertyValues =
-                product.PropertyValues.OrderBy(p => p.Item2.Code).ToList();
+                [.. product.PropertyValues.OrderBy(p => p.Item2.Code)];
         });
 
         //有两个商品
@@ -281,14 +281,17 @@ public class MultiAssociationEndTest
         context = ContextUtils.CreateContext(dataSource);
 
         //查询出来 验证延迟加载
-        productList = context.CreateSet<Product>().ToList();
+        productList = [.. context.CreateSet<Product>()];
 
         //根据颜色代码排序
         productList.ForEach(product =>
         {
             var values = product.PropertyValues;
-            product.PropertyValues = values
-                .OrderBy(p => p.Item2.Code).ToList();
+            product.PropertyValues =
+            [
+                .. values
+                    .OrderBy(p => p.Item2.Code)
+            ];
         });
 
         //有两个商品

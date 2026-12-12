@@ -103,8 +103,11 @@ public class ImplicitMultiSearchTest
         Assert.That(productCategories.Count(p => p.Category.Name == "产品分类B"), Is.EqualTo(1));
 
         //根据分类名称查询下属的产品 此处需要借助冗余属性CategoryName
-        productCategories = context.CreateSet<ProductCategory>().Where(p => p.CategoryName == "产品分类B")
-            .Include(p => p.Product).ToList();
+        productCategories =
+        [
+            .. context.CreateSet<ProductCategory>().Where(p => p.CategoryName == "产品分类B")
+                .Include(p => p.Product)
+        ];
 
         //有两个
         Assert.That(productCategories.Count, Is.EqualTo(2));
@@ -126,7 +129,7 @@ public class ImplicitMultiSearchTest
         Assert.That(products.First(p => p.Name == "产品BC").Categories.Count(p => p.Name == "产品分类B"), Is.EqualTo(1));
 
         //测试字符串Include
-        products = context.CreateSet<Product>().Include("Categories").ToList();
+        products = [.. context.CreateSet<Product>().Include("Categories")];
 
         //有两个
         Assert.That(products.Count, Is.EqualTo(2));
@@ -139,14 +142,17 @@ public class ImplicitMultiSearchTest
 
         context = ContextUtils.CreateContext(dataSource);
         //测试延迟加载
-        products = context.CreateSet<Product>().ToList();
+        products = [.. context.CreateSet<Product>()];
 
         //根据颜色代码排序 触发延迟加载
         products.ForEach(product =>
         {
             var values = product.Categories;
-            product.Categories = values
-                .OrderBy(p => p.CategoryId).ToList();
+            product.Categories =
+            [
+                .. values
+                    .OrderBy(p => p.CategoryId)
+            ];
         });
 
         //有两个

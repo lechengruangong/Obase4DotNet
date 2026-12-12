@@ -133,7 +133,7 @@ public class MultiTenantTest
                 MultiTenantId = Guid.Empty
             };
 
-            context.CreateSet<MultiTenantSchool>().InsertRange(new[] { school });
+            context.CreateSet<MultiTenantSchool>().InsertRange([school]);
             context.SaveChanges();
 
             //查询时按当前租户过滤 能查到且租户字段已被正确写入

@@ -278,16 +278,6 @@ namespace Obase.Core
             if (objects == null) throw new ArgumentNullException(nameof(objects));
             ObjectContext.RegisterBatchInsert(typeof(T), objects.Cast<object>(), options);
         }
-
-        /// <summary>
-        ///     就地批量插入的别名(与RemoveDirectly命名风格一致)。
-        /// </summary>
-        /// <param name="objects">要登记的对象集合。</param>
-        /// <param name="options">批量插入选项,为null时使用默认值。</param>
-        public void InsertDirectly(IEnumerable<T> objects, BatchInsertOptions options = null)
-        {
-            InsertRange(objects, options);
-        }
     }
 
     /// <summary>

@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using NUnit.Framework;
 using Obase.Core.Saving;
 using Obase.Providers.Sql;
 using Obase.Test.Configuration;
@@ -62,7 +61,7 @@ public class BatchInsertTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void InsertRange_NotExecutedUntilSaveChanges_AndNotTracked(EDataSource dataSource)
+    public void InsertRangeNotExecutedUntilSaveChangesTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
         var batchNo = Guid.NewGuid().ToString("N");
@@ -88,7 +87,7 @@ public class BatchInsertTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void InsertRange_DefaultOptions_DoesNotBackfillIdentity(EDataSource dataSource)
+    public void InsertRangeDefaultOptionsDoesNotBackfillIdentityTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
         var batchNo = Guid.NewGuid().ToString("N");
@@ -107,7 +106,7 @@ public class BatchInsertTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void InsertRange_IdentityAuto_BackfillsIdentity(EDataSource dataSource)
+    public void InsertRangeIdentityAutoBackfillsIdentityTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
         var batchNo = Guid.NewGuid().ToString("N");
@@ -136,7 +135,7 @@ public class BatchInsertTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void InsertRange_IdentityPerRow_BackfillsIdentity(EDataSource dataSource)
+    public void InsertRangeIdentityPerRowBackfillsIdentityTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
         var batchNo = Guid.NewGuid().ToString("N");
@@ -155,14 +154,14 @@ public class BatchInsertTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void InsertRange_AttachFirst_WritesOnce(EDataSource dataSource)
+    public void InsertRangeAttachFirstWritesOnceTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
         var batchNo = Guid.NewGuid().ToString("N");
         var question = BuildQuestions(1, batchNo)[0];
 
         context.Attach(question);
-        context.CreateSet<Question>().InsertRange(new[] { question });
+        context.CreateSet<Question>().InsertRange([question]);
         context.SaveChanges();
 
         Assert.That(context.CreateSet<Question>().Count(p => p.ImportBatchNo == batchNo), Is.EqualTo(1));
@@ -173,14 +172,14 @@ public class BatchInsertTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void InsertRange_SameInstanceTwice_WritesOnce(EDataSource dataSource)
+    public void InsertRangeSameInstanceTwiceWritesOnceTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
         var batchNo = Guid.NewGuid().ToString("N");
         var question = BuildQuestions(1, batchNo)[0];
 
-        context.CreateSet<Question>().InsertRange(new[] { question });
-        context.CreateSet<Question>().InsertRange(new[] { question });
+        context.CreateSet<Question>().InsertRange([question]);
+        context.CreateSet<Question>().InsertRange([question]);
         context.SaveChanges();
 
         Assert.That(context.CreateSet<Question>().Count(p => p.ImportBatchNo == batchNo), Is.EqualTo(1));
@@ -191,13 +190,13 @@ public class BatchInsertTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void InsertRange_ThenAttach_Throws(EDataSource dataSource)
+    public void InsertRangeThenAttachThrowsTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
         var batchNo = Guid.NewGuid().ToString("N");
         var question = BuildQuestions(1, batchNo)[0];
 
-        context.CreateSet<Question>().InsertRange(new[] { question });
+        context.CreateSet<Question>().InsertRange([question]);
         context.SaveChanges();
 
         Assert.Throws<InvalidOperationException>(() => context.Attach(question));
@@ -208,14 +207,14 @@ public class BatchInsertTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void InsertRange_OtherInstanceSameKey_Throws(EDataSource dataSource)
+    public void InsertRangeOtherInstanceSameKeyThrowsTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
         var batchNo = Guid.NewGuid().ToString("N");
         var question = BuildQuestions(1, batchNo)[0];
 
         var options = new BatchInsertOptions { IdentityRetrieval = EIdentityRetrieval.Auto };
-        context.CreateSet<Question>().InsertRange(new[] { question }, options);
+        context.CreateSet<Question>().InsertRange([question], options);
         context.SaveChanges();
 
         var sameKey = new Question { Id = question.Id, QuestionNo = "OTHER", Title = "另一个实例" };
@@ -227,7 +226,7 @@ public class BatchInsertTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void InsertRange_Rollback_DoesNotPersist_AndClearStopsExecution(EDataSource dataSource)
+    public void InsertRangeRollbackDoesNotPersistAndClearStopsExecutionTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
         var batchNo = Guid.NewGuid().ToString("N");
@@ -252,7 +251,7 @@ public class BatchInsertTest
     /// </summary>
     [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
         nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
-    public void InsertRange_ComplexAttributeNull_WritesNull(EDataSource dataSource)
+    public void InsertRangeComplexAttributeNullWritesNullTest(EDataSource dataSource)
     {
         var context = ContextUtils.CreateContext(dataSource);
 
@@ -280,6 +279,25 @@ public class BatchInsertTest
         var valuePerson = saved.First(p => p.Name == "批量含复杂属性");
         Assert.That(valuePerson.Contact, Is.Not.Null);
         Assert.That(valuePerson.Contact.Street, Is.EqualTo("批量街"));
+    }
+
+    /// <summary>
+    ///     自定义每语句行数上限时 按上限分块并正确插入
+    /// </summary>
+    [TestCaseSource(typeof(TestCaseSourceConfigurationManager),
+        nameof(TestCaseSourceConfigurationManager.DataSourceTestCases))]
+    public void InsertRangeMaxRowsPerStatementTest(EDataSource dataSource)
+    {
+        var context = ContextUtils.CreateContext(dataSource);
+        var batchNo = Guid.NewGuid().ToString("N");
+        var questions = BuildQuestions(10, batchNo);
+
+        //每语句只允许2行 分块规则应接受该上限
+        var options = new BatchInsertOptions { MaxRowsPerStatement = 2 };
+        context.CreateSet<Question>().InsertRange(questions, options);
+        context.SaveChanges();
+
+        Assert.That(context.CreateSet<Question>().Count(p => p.ImportBatchNo == batchNo), Is.EqualTo(10));
     }
 
     /// <summary>
