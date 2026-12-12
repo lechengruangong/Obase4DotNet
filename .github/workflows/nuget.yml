@@ -1,39 +1,193 @@
-# Action名称
-name: Publish NuGet Package 
-# 设置触发器
+# 发布流程：合并到 main 后先跑全量测试，测试通过后再打包发布 NuGet 包，并创建版本 Tag 与 GitHub Release
+# Tag 与 Release 的版本号取自 Src/Obase/Directory.Build.props 中的 PackageVersion
+# Release 标题为「版本号正式版」，内容取自 ChangeLogs/版本号.md
+name: Test, Publish and Release NuGet Package
+
 on:
-  # main分支无法push 所以直接使用push来作为接受pull request的触发条件即可
+  # main 分支无法直接 push，push 事件只会在合并 PR 后触发
   push:
     branches:
       - main
+  # PR 阶段也跑同一条测试流水线，避免合并后才发现失败
+  pull_request:
   # 手动触发
   workflow_dispatch:
-# 执行步骤
+
+# 发布 NuGet 包与创建 Tag/Release 都需要写权限
+permissions:
+  contents: write
+
+# 同一分支的旧运行直接取消，避免排队
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  # 用Windows构建
-  build-and-publish:
-    runs-on: windows-latest
+  # 四个数据源全量测试
+  # 注意：service 容器只支持 Linux runner，所以测试 job 从 windows-latest 换到 ubuntu-latest
+  test:
+    name: Test (MySql / PostgreSql / SqlServer / Sqlite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: Sql*2008
+          MYSQL_DATABASE: obaseautotest
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pSql*2008"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: Sql*2008
+          POSTGRES_DB: obaseautotest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d obaseautotest"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Sql*2008
+          MSSQL_PID: Developer
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd="/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Sql*2008 -Q 'SELECT 1'"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=30
     steps:
-      # 迁出
       - name: Checkout code
         uses: actions/checkout@v7
-      # 设置环境
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      # 还原包
+
+      # MySQL / PostgreSQL 的库由容器环境变量创建，SqlServer 需要单独建库
+      # 用同镜像里的 sqlcmd 连宿主机端口，避免在 runner 上安装 mssql-tools
+      - name: Create SqlServer database
+        run: |
+          docker run --rm --network host mcr.microsoft.com/mssql/server:2022-latest \
+            /opt/mssql-tools18/bin/sqlcmd -C -S 127.0.0.1 -U sa -P 'Sql*2008' \
+            -Q "IF DB_ID('obaseautotest') IS NULL CREATE DATABASE obaseautotest"
+
+      # 测试配置含明文口令且被 .gitignore 忽略，在 CI 里现场生成
+      # 路径必须是 Src/UnitTest/Output/Obase.Test.Config.json：
+      # 测试进程的工作目录是 Output/net10.0，配置按 ../Obase.Test.Config.json 读取
+      - name: Write test configuration
+        run: |
+          mkdir -p Src/UnitTest/Output
+          cat > Src/UnitTest/Output/Obase.Test.Config.json <<'JSON'
+          {
+            "MySqlConnectionString": "server=127.0.0.1;database=obaseautotest;uid=root;pwd=Sql*2008;pooling=true;CharSet=utf8;port=3306;SslMode=none;",
+            "SqliteConnectionString": "Data Source=/tmp/obaseautotest.db",
+            "SqlServerConnectionString": "Data Source=127.0.0.1,1433;Initial Catalog=obaseautotest;User Id=sa;Password=Sql*2008;Pooling=true;TrustServerCertificate=true;Encrypt=false;",
+            "PostgreSqlConnectionString": "Host=127.0.0.1;Port=5432;Database=obaseautotest;Username=postgres;Password=Sql*2008;",
+            "NeedStructMapping": true
+          }
+          JSON
+
       - name: Restore NuGet packages
         run: dotnet restore
-      # 构建
+
       - name: Build
-        run: dotnet build --configuration Release
-      # 打包
-      - name: Pack NuGet package
+        run: dotnet build --configuration Release --no-restore
+
+      - name: Test
         run: |
-          dotnet pack --configuration Release --no-build
-      # 发布
+          dotnet test Src/UnitTest/Obase.Test/Obase.Test.csproj \
+            --configuration Release \
+            --no-build \
+            --logger "trx;LogFileName=test-results.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dotnet-test-results
+          path: '**/test-results.trx'
+          if-no-files-found: ignore
+
+  # 发布：测试通过后才执行；PR 上不发布
+  build-and-publish:
+    name: Pack and publish
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore NuGet packages
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --configuration Release --no-restore
+
+      - name: Pack NuGet package
+        run: dotnet pack --configuration Release --no-build
+
       - name: Publish NuGet package
         run: |
           cd Src\Obase\Output
           dotnet nuget push *.nupkg --api-key ${{ secrets.NUGETAPIKEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  # 合并到 main 且发布成功后，打版本 Tag 并创建 GitHub Release
+  create-release:
+    name: Create tag and GitHub Release
+    needs: build-and-publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION="$(grep -oP '(?<=<PackageVersion>)[^<]+' Src/Obase/Directory.Build.props | head -n1)"
+          if [ -z "$VERSION" ]; then
+            echo "未能从 Src/Obase/Directory.Build.props 读取 PackageVersion" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Ensure changelog exists
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          test -f "ChangeLogs/${VERSION}.md" || {
+            echo "缺少 ChangeLogs/${VERSION}.md，无法生成 Release 内容" >&2
+            exit 1
+          }
+
+      - name: Create tag and release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "Release $VERSION 已存在，跳过创建"
+            exit 0
+          fi
+          gh release create "$VERSION" \
+            --title "${VERSION}正式版" \
+            --notes-file "ChangeLogs/${VERSION}.md" \
+            --target "$GITHUB_SHA"
