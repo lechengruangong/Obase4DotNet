@@ -1,6 +1,6 @@
 # 发布流程：合并到 main 后先跑全量测试，测试通过后再打包发布 NuGet 包，并创建版本 Tag 与 GitHub Release
 # Tag 与 Release 的版本号取自 Src/Obase/Directory.Build.props 中的 PackageVersion
-# Release 标题为「版本号正式版」，内容取自 ChangeLogs/版本号.md
+# Release 标题为「正式版」+版本号（如 正式版6.6.0），内容取自 ChangeLogs/版本号.md
 name: Test, Publish and Release NuGet Package
 
 on:
@@ -194,12 +194,12 @@ jobs:
           if git ls-remote --tags origin "refs/tags/$VERSION" | grep -q .; then
             # Tag 已存在（例如上次只删除了 Release），直接在该 Tag 上创建 Release
             gh release create "$VERSION" \
-              --title "${VERSION}正式版" \
+              --title "正式版${VERSION}" \
               --notes-file "ChangeLogs/${VERSION}.md"
           else
             # Tag 不存在时，在本次合并提交上创建 Tag 和 Release
             gh release create "$VERSION" \
-              --title "${VERSION}正式版" \
+              --title "正式版${VERSION}" \
               --notes-file "ChangeLogs/${VERSION}.md" \
               --target "$GITHUB_SHA"
           fi
