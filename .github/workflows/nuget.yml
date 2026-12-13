@@ -113,6 +113,10 @@ jobs:
             --no-build \
             --logger "trx;LogFileName=test-results.trx"
 
+      - name: Publish test summary
+        if: always()
+        run: python3 .github/scripts/test_summary.py
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v6
