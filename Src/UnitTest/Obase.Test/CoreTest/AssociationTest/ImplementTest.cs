@@ -362,7 +362,7 @@ public class ImplementTest
         //删除对象
         context = ContextUtils.CreateContext(dataSource);
 
-        bikeList = context.CreateSet<Bike>().ToList();
+        bikeList = [.. context.CreateSet<Bike>()];
         //移除
         foreach (var b in bikeList) context.Remove(b);
         //保存

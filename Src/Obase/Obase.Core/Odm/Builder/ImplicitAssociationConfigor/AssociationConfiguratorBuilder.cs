@@ -82,6 +82,24 @@ namespace Obase.Core.Odm.Builder.ImplicitAssociationConfigor
         public byte EndCount => _endCount;
 
         /// <summary>
+        ///     获取关联端标签。
+        ///     与 GenerateEndsTag 方法的区别是不校验关联端个数，关联端少于2个时返回按已有端类型生成的标签，
+        ///     便于在配置审阅时按标签分组查找重复的隐式关联块。
+        /// </summary>
+        public string EndsTag
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(_endsTag))
+                    return _endsTag;
+                //构造端类型数组
+                var endTypes = _endConfigurations.Select(p => p.EntityType).ToArray();
+                //生成关联端标签
+                return GenerateEndsTag(endTypes, _modelBuilder);
+            }
+        }
+
+        /// <summary>
         ///     获取建模器
         /// </summary>
         public ModelBuilder ModelBuilder => _modelBuilder;

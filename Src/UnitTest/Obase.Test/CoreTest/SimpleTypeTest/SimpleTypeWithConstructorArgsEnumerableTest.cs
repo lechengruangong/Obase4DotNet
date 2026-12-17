@@ -31,7 +31,7 @@ public class SimpleTypeWithConstructorArgsEnumerableTest
                     new JavaBeanWithConstructorArgs(i, i, (byte)i, '\u006A', (float)Math.Pow(Math.PI, i),
                         Math.Pow(Math.PI, i),
                         new decimal(Math.Pow(Math.PI, i)), DateTime.Now, new TimeSpan(0, 8, 40, 0), DateTime.Now,
-                        $"{i}号字符串", i % 2 == 0, new[] { $"{i - 1}", $"{i}", $"{i + 1}" }));
+                        $"{i}号字符串", i % 2 == 0, [$"{i - 1}", $"{i}", $"{i + 1}"]));
 
             context.SaveChanges();
         }

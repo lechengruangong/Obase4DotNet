@@ -210,16 +210,24 @@ namespace Obase.Core.Odm
                 //禁用延迟加载（防止延迟加载期间内部访问属性又开始加载，造成死循环）
                 inter1.ForbidLazyLoading();
 
-            //前置过滤，如果value实现了IEnumerable或IEnumerable<>，调用另一重载。
-            var valueType = value.GetType();
-            if (valueType != typeof(string) && valueType.GetInterface("IEnumerable") != null)
+            //如果传入的value为null 则直接调用SetValue设置为null
+            if (value == null)
             {
-                var iEnumerableValue = (IEnumerable)value;
-                SetValue(targetObj, iEnumerableValue);
+                _valueSetter.SetValue(targetObj, null);
             }
             else
             {
-                _valueSetter.SetValue(targetObj, value);
+                //前置过滤，如果value实现了IEnumerable或IEnumerable<>，调用另一重载。
+                var valueType = value.GetType();
+                if (valueType != typeof(string) && valueType.GetInterface("IEnumerable") != null)
+                {
+                    var iEnumerableValue = (IEnumerable)value;
+                    SetValue(targetObj, iEnumerableValue);
+                }
+                else
+                {
+                    _valueSetter.SetValue(targetObj, value);
+                }
             }
 
             if (targetObj is IIntervene inter2)

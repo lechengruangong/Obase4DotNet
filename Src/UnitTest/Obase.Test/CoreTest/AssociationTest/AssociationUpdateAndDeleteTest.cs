@@ -159,7 +159,7 @@ public class AssociationUpdateAndDeleteTest
 
         //就地修改
         var result = context.CreateSet<School>().SetAttributes(
-            new[] { new KeyValuePair<string, object>("Name", "新第X某某学校") },
+            [new KeyValuePair<string, object>("Name", "新第X某某学校")],
             p => p.SchoolId == schoolId);
 
         //查出来

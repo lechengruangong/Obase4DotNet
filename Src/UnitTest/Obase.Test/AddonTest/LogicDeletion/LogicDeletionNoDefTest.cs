@@ -91,7 +91,7 @@ public class LogicDeletionNoDefTest
         context.SaveChanges();
 
         //查询
-        list = context.CreateSet<LogicDeletionNoDef>().ToList();
+        list = [.. context.CreateSet<LogicDeletionNoDef>()];
 
         //有9个
         Assert.That(list.Count, Is.EqualTo(9));
@@ -100,7 +100,7 @@ public class LogicDeletionNoDefTest
         context.CreateSet<LogicDeletionNoDef>().DeleteLogically(p => p.IntNumber <= 5);
 
         //查询
-        list = context.CreateSet<LogicDeletionNoDef>().ToList();
+        list = [.. context.CreateSet<LogicDeletionNoDef>()];
 
         //有5个
         Assert.That(list.Count, Is.EqualTo(5));
@@ -109,7 +109,7 @@ public class LogicDeletionNoDefTest
         context.CreateSet<LogicDeletionNoDef>().RecoveryLogically(p => p.IntNumber >= 0);
 
         //查询
-        list = context.CreateSet<LogicDeletionNoDef>().ToList();
+        list = [.. context.CreateSet<LogicDeletionNoDef>()];
 
         //有20个
         Assert.That(list.Count, Is.EqualTo(20));

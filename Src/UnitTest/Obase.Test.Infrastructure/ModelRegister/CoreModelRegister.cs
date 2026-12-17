@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -60,6 +60,27 @@ public static class CoreModelRegister
         modelBuilder.Ignore<AnalyserC>();
         modelBuilder.Ignore<Component>();
 
+        //依赖注入容器与作用域测试用的服务类型 不参与建模
+        modelBuilder.Ignore<ContainerTestServices.ServiceA>();
+        modelBuilder.Ignore<ContainerTestServices.ServiceB>();
+        modelBuilder.Ignore<ContainerTestServices.Dependency>();
+        modelBuilder.Ignore<ContainerTestServices.NeedsDependency>();
+        modelBuilder.Ignore<ContainerTestServices.NeedsUnregistered>();
+        modelBuilder.Ignore<ContainerTestServices.FactoryOnly>();
+        modelBuilder.Ignore<ContainerTestServices.CyclicA>();
+        modelBuilder.Ignore<ContainerTestServices.CyclicB>();
+        modelBuilder.Ignore<ContainerTestServices.SlowSingleton>();
+        modelBuilder.Ignore<ContainerTestServices.Tracked>();
+        modelBuilder.Ignore<ContainerTestServices.LoggedA>();
+        modelBuilder.Ignore<ContainerTestServices.LoggedB>();
+        modelBuilder.Ignore<ContainerTestServices.OuterItem>();
+        modelBuilder.Ignore<ContainerTestServices.InnerItem>();
+        modelBuilder.Ignore<ContainerTestServices.GrandchildItem>();
+        modelBuilder.Ignore<ContainerTestServices.ScopedOnly>();
+        modelBuilder.Ignore<ContainerTestServices.ScopedDisposable>();
+        modelBuilder.Ignore<ContainerTestServices.ScopedWithTransient>();
+        modelBuilder.Ignore<ContainerTestServices.SingletonNeedsScoped>();
+
         //符合推断的用程序集都注册方法注册
         modelBuilder.RegisterType(typeof(JavaBean).Assembly);
 
@@ -96,6 +117,8 @@ public static class CoreModelRegister
             .HasMaxcharNumber(255);
         //自定义精度 精度固定为(M,N) M即数据库decimal字段的最大值 MySql为65 SqlServer为38 Sqlite没有此概念 N即为HasPrecision设置的值 不能超过28
         javaBeanLikeModelConfiguration.Attribute(p => p.DecimalNumber).HasPrecision(5);
+        //映射到自定义的字段名 用于测试按映射字段名查找属性
+        javaBeanLikeModelConfiguration.Attribute(p => p.FieldMappingNumber).ToField("field_mapping_number");
 
         //使用多个构造函数参数的失血模型 主键不符合推断 需要自定义属性 需要自定义构造函数
         var javaBeanWithConstructorArgsConfiguration = modelBuilder.Entity<JavaBeanWithConstructorArgs>();
@@ -174,6 +197,16 @@ public static class CoreModelRegister
 
         //区域 符合推断 无需配置
         //Area
+
+        //试题与选项 用于批量插入导入场景(先插试题回填主键 再给选项设外键后插入)
+        var questionConfig = modelBuilder.Entity<Question>();
+        questionConfig.HasKeyAttribute(p => p.Id).HasKeyIsSelfIncreased(true);
+        questionConfig.ToTable("Question");
+
+        var questionOptionConfig = modelBuilder.Entity<QuestionOption>();
+        questionOptionConfig.HasKeyAttribute(p => p.Id).HasKeyIsSelfIncreased(true);
+        questionOptionConfig.ToTable("QuestionOption");
+        //试题->选项 外键QuestionId在选项表自身 符合推断 无需配置关联型
 
         //配置关联型
         //班级->学校 关联 基本符合推断 无需配置
@@ -942,6 +975,14 @@ public static class CoreModelRegister
         //对应的属性
         domesticAdressConfig.Attribute(p => p.City).HasMappingConnectionChar('_');
         domesticAdressConfig.Attribute(p => p.Region).HasMappingConnectionChar('-');
+
+        //联系人 用于复杂属性为空的回归测试(ComplexAttributeNullTest)
+        var contactPersonConfig = modelBuilder.Entity<ContactPerson>();
+        contactPersonConfig.HasKeyAttribute(p => p.Id).HasKeyIsSelfIncreased(true);
+        contactPersonConfig.ToTable("ContactPerson");
+        //引用类型的复杂类型 需要显式注册为复杂类型(先注册再配置属性)
+        modelBuilder.Complex<ContactDetail>();
+        contactPersonConfig.Attribute(p => p.Contact).HasMappingConnectionChar('_');
 
         #endregion
 

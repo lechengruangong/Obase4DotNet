@@ -92,7 +92,7 @@ public class LogicDeletionNoDefAnnotationTest
         context.SaveChanges();
 
         //查询
-        list = context.CreateSet<LogicDeletionNoDefAnnotation>().ToList();
+        list = [.. context.CreateSet<LogicDeletionNoDefAnnotation>()];
 
         //有9个
         Assert.That(list.Count, Is.EqualTo(9));
@@ -101,7 +101,7 @@ public class LogicDeletionNoDefAnnotationTest
         context.CreateSet<LogicDeletionNoDefAnnotation>().DeleteLogically(p => p.IntNumber <= 5);
 
         //查询
-        list = context.CreateSet<LogicDeletionNoDefAnnotation>().ToList();
+        list = [.. context.CreateSet<LogicDeletionNoDefAnnotation>()];
 
         //有5个
         Assert.That(list.Count, Is.EqualTo(5));
@@ -110,7 +110,7 @@ public class LogicDeletionNoDefAnnotationTest
         context.CreateSet<LogicDeletionNoDefAnnotation>().RecoveryLogically(p => p.IntNumber >= 0);
 
         //查询
-        list = context.CreateSet<LogicDeletionNoDefAnnotation>().ToList();
+        list = [.. context.CreateSet<LogicDeletionNoDefAnnotation>()];
 
         //有20个
         Assert.That(list.Count, Is.EqualTo(20));

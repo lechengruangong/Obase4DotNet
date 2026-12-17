@@ -42,7 +42,7 @@ public class OldObjectAttachTest
                     Date = DateTime.Now,
                     String = $"{i}号字符串",
                     Guid = Guid.NewGuid(),
-                    Strings = new[] { $"{i - 1}", $"{i}", $"{i + 1}" }
+                    Strings = [$"{i - 1}", $"{i}", $"{i + 1}"]
                 });
 
             context.SaveChanges();
@@ -87,7 +87,7 @@ public class OldObjectAttachTest
             IntNumber = 21,
             String = "21号字符串",
             Guid = Guid.NewGuid(),
-            Strings = new[] { "20", "21", "22" }
+            Strings = ["20", "21", "22"]
         };
         //一个旧的对象
         var oldObj = context.CreateSet<JavaBean>().Last();

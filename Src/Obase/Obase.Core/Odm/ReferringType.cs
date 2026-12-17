@@ -133,7 +133,12 @@ namespace Obase.Core.Odm
                     else
                     {
                         foreach (var item in (IEnumerable<object>)values)
-                            referenceElement.SetValue(resultObj, item);
+                        {
+                            //在数据错误的情况下 可能会出现引用元素的值为null的情况，这种情况不应该抛出异常，而是直接忽略。
+                            if (item != null)
+                                referenceElement.SetValue(resultObj, item);
+                        }
+                            
                     }
                 }
 

@@ -1,5 +1,7 @@
 # Obase4dotNet
 
+[![tests](https://img.shields.io/github/actions/workflow/status/lechengruangong/Obase4DotNet/nuget.yml?branch=main&label=tests)](https://github.com/lechengruangong/Obase4DotNet/actions/workflows/nuget.yml) [![license](https://img.shields.io/badge/license-LGPL--3.0-blue)](https://github.com/lechengruangong/Obase4DotNet/blob/main/LICENSE) [![.NET](https://img.shields.io/badge/.NET-netstandard%202.0-512BD4)](https://learn.microsoft.com/dotnet/standard/net-standard)
+
 本仓库为Obase在dotNet平台上的实现.
 
 # 如何安装

@@ -21,7 +21,7 @@ public class TestCaseSourceConfigurationManager
         get
         {
             //构造TestCaseData结果
-            return DataSources.Select(p => new TestCaseData<EDataSource>(p)).ToList();
+            return [.. DataSources.Select(p => new TestCaseData<EDataSource>(p))];
         }
     }
 
