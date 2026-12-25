@@ -13,7 +13,7 @@ on:
   # 手动触发
   workflow_dispatch:
 
-# 发布 NuGet 包与创建 Tag/Release 都需要写权限
+# 创建 Tag/Release 需要写权限；发布 job 另行申请 id-token: write 用于可信发布
 permissions:
   contents: write
 
@@ -131,6 +131,11 @@ jobs:
     needs: test
     if: github.event_name != 'pull_request'
     runs-on: windows-latest
+    # 可信发布（Trusted Publishing）：用 GitHub OIDC 令牌向 nuget.org 换取 1 小时临时 API key
+    # 需要 NuGet 上的受信任发布策略匹配：仓库所有者 lechengruangong / 仓库 Obase4DotNet / 工作流文件 nuget.yml
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -149,10 +154,17 @@ jobs:
       - name: Pack NuGet package
         run: dotnet pack --configuration Release --no-build
 
+      - name: NuGet login (OIDC to temporary API key)
+        id: login
+        uses: NuGet/login@v1
+        with:
+          # nuget.org 的用户名（profile name），不是邮箱；存放在存储库 Secret NUGET_USER 中
+          user: ${{ secrets.NUGET_USER }}
+
       - name: Publish NuGet package
         run: |
           cd Src\Obase\Output
-          dotnet nuget push *.nupkg --api-key ${{ secrets.NUGETAPIKEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push *.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
 
   # 合并到 main 且发布成功后，打版本 Tag 并创建 GitHub Release
   create-release:
