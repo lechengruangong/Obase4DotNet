@@ -416,6 +416,7 @@ namespace Obase.Providers.Sql
             foreach (var field in fields)
             {
                 string sql;
+                var parameters = new List<IDataParameter>();
                 switch (_executor?.SourceType)
                 {
                     case EDataSource.Oracle:
@@ -423,17 +424,27 @@ namespace Obase.Providers.Sql
                     case EDataSource.Other:
                         throw new ArgumentException($"结构映射暂不支持{_executor?.SourceType}");
                     case EDataSource.SqlServer:
-                        sql = $"sp_helpindex '{tableName}'";
+                        //使用参数化的系统存储过程参数，避免将表名拼接到 SQL 文本中
+                        sql = "EXEC sp_helpindex @objname = @tableName";
+                        parameters.Add(CreateParameter("@tableName", tableName));
                         break;
                     case EDataSource.MySql:
-                        sql = $"SHOW INDEX FROM `{tableName}` WHERE column_name = '{field}'";
+                        //使用 information_schema 统计信息查询索引，表和字段名均作为参数值绑定
+                        sql =
+                            "SELECT 1 FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ?tableName AND column_name = ?fieldName LIMIT 1";
+                        parameters.Add(CreateParameter("?tableName", tableName));
+                        parameters.Add(CreateParameter("?fieldName", field));
                         break;
                     case EDataSource.Sqlite:
+                        //使用 instr 判断 SQL 文本是否包含字段名，避免字段名中的 %、_ 被当作 LIKE 通配符
                         sql =
-                            $"SELECT * FROM sqlite_master WHERE type = 'index' AND tbl_name = '{tableName}' AND sql LIKE '%{field}%'";
+                            "SELECT 1 FROM sqlite_master WHERE type = 'index' AND tbl_name = $tableName AND instr(lower(sql), lower($fieldName)) > 0 LIMIT 1";
+                        parameters.Add(CreateParameter("$tableName", tableName));
+                        parameters.Add(CreateParameter("$fieldName", field));
                         break;
                     case EDataSource.PostgreSql:
-                        sql = $"SELECT indexdef FROM pg_indexes WHERE tablename = '{tableName}'";
+                        sql = "SELECT indexdef FROM pg_indexes WHERE tablename = @tableName";
+                        parameters.Add(CreateParameter("@tableName", tableName));
                         break;
                     default:
                         throw new ArgumentOutOfRangeException($"未知的数据源类型{_executor?.SourceType}");
@@ -442,7 +453,7 @@ namespace Obase.Providers.Sql
                 IDataReader reader = null;
                 try
                 {
-                    reader = _executor.ExecuteReader(sql, Array.Empty<IDataParameter>());
+                    reader = _executor.ExecuteReader(sql, parameters.ToArray());
                     if (_executor.SourceType == EDataSource.SqlServer)
                     {
                         while (reader.Read())
@@ -478,6 +489,20 @@ namespace Obase.Providers.Sql
             }
 
             return result;
+        }
+
+        /// <summary>
+        ///     创建结构映射查询使用的参数。
+        /// </summary>
+        /// <param name="name">参数名称（含当前数据源要求的参数前缀）。</param>
+        /// <param name="value">参数值。</param>
+        /// <returns>参数对象。</returns>
+        private IDataParameter CreateParameter(string name, object value)
+        {
+            var parameter = _executor.CreateParameterCreator().Create();
+            parameter.ParameterName = name;
+            parameter.Value = value ?? DBNull.Value;
+            return parameter;
         }
 
         /// <summary>

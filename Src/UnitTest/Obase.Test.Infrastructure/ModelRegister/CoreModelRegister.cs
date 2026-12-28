@@ -301,7 +301,9 @@ public static class CoreModelRegister
         areaEnd1.HasEnableLazyLoading(true);
         //配置关联引用和关联引用的延迟加载
         var subRef = areaEnd1.AssociationReference(p => p.ParentArea);
-        subRef.HasEnableLazyLoading(true);
+        subRef.HasEnableLazyLoading(true)
+            //单值关联引用仍可用委托配置取值器
+            .HasValueGetter(p => p.ParentArea);
         //配置第二个Area端
         var areaEnd2 = areaArea.AssociationEnd<Area>();
         //配置映射
@@ -310,7 +312,9 @@ public static class CoreModelRegister
         areaEnd2.HasEnableLazyLoading(true);
         //配置关联引用和关联引用的延迟加载
         var parentRef = areaEnd2.AssociationReference(p => p.SubAreas);
-        parentRef.HasEnableLazyLoading(true);
+        parentRef.HasEnableLazyLoading(true)
+            //多重关联引用用委托配置取值器，返回类型为List<T>
+            .HasValueGetter(p => p.SubAreas);
         //映射表
         areaArea.ToTable("Area");
 
@@ -321,7 +325,9 @@ public static class CoreModelRegister
         //配置延迟加载 映射
         friendlyAreaEnd1.HasMapping("Code", "AreaCode").HasEnableLazyLoading(true);
         //配置关联引用 是否启用延迟加载 映射
-        friendlyAreaEnd1.AssociationReference(p => p.FriendlyAreas).HasEnableLazyLoading(true);
+        friendlyAreaEnd1.AssociationReference(p => p.FriendlyAreas).HasEnableLazyLoading(true)
+            //多重关联引用的委托取值器可以返回IReadOnlyList<T>
+            .HasValueGetter(p => (IReadOnlyList<FriendlyArea>)p.FriendlyAreas);
         //配置第二个Area端 配置映射 是否启用延迟加载
         friendlyArea.AssociationEnd(p => p.Friend)
             .HasMapping("Code", "FriendlyAreaCode").HasEnableLazyLoading(true);
@@ -339,11 +345,15 @@ public static class CoreModelRegister
         //配置关联端 此处为自关联 两端都是Guest 所以只要配置每个端即可 无需根据类型进行判定 MySelf这一端在关联表中Friend的主键GuestIde映射为MySelfId
         var guestEnd1 = guestAssGuestAssociation.AssociationEnd(p => p.MySelf);
         guestEnd1.HasMapping("GuestId", "MySelfId");
-        guestEnd1.AssociationReference(p => p.MyFriends);
+        guestEnd1.AssociationReference(p => p.MyFriends)
+            //多重关联引用的委托取值器可以返回IEnumerable<T>
+            .HasValueGetter(p => (IEnumerable<Friend>)p.MyFriends);
         //配置关联端 此处为自关联 两端都是Guest 所以只要配置每个端即可 无需根据类型进行判定 FriendGuest这一端在关联表中Friend的主键GuestId映射为FriendFriendId
         var guestEnd2 = guestAssGuestAssociation.AssociationEnd(p => p.FriendGuest);
         guestEnd2.HasMapping("GuestId", "FriendId");
-        guestEnd2.AssociationReference(p => p.FriendOfmes);
+        guestEnd2.AssociationReference(p => p.FriendOfmes)
+            //多重关联引用的委托取值器可以返回数组
+            .HasValueGetter(p => p.FriendOfmes?.ToArray());
 
         #endregion
 

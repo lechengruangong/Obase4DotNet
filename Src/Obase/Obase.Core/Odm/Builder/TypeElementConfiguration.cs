@@ -545,30 +545,19 @@ namespace Obase.Core.Odm.Builder
         }
 
         /// <summary>
-        ///     使用一个能够获取类型元素的值且返回值为单个对象的委托为不具备多重性的类型元素创建取值器。
-        ///     注：当元素具备多重性时，该方法将引发异常。
+        ///     使用一个能够获取类型元素值的委托为类型元素创建取值器。
+        ///     对于多重性元素，委托的返回类型必须是实现了 <see cref="System.Collections.IEnumerable"/> 的集合类型（字符串除外）；否则该方法将引发异常。
         /// </summary>
-        /// <typeparam name="TProperty">表示元素的类型。对于属性，它表示属性值类型；对于关联引用，它表示关联类型；对于关联端，它表示关联端的类型。</typeparam>
+        /// <typeparam name="TProperty">表示元素的类型。对于属性，它表示属性值类型；对于关联引用，它表示关联类型；对于关联端，它表示关联端的类型；对于多重性元素，它表示实际的集合类型（如 List&lt;T&gt;、T[]、IEnumerable&lt;T&gt;）。</typeparam>
         /// <param name="getValue">获取元素值的委托。</param>
         public TConfiguration HasValueGetter<TProperty>(Func<TStructural, TProperty> getValue)
         {
-            if (IsMultiple) throw new ArgumentException($"{Name}类型的设值器为多重性,不能设置单一设值器.");
+            if (getValue == null) throw new ArgumentNullException(nameof(getValue));
+            if (IsMultiple && (typeof(TProperty) == typeof(string) ||
+                               !typeof(System.Collections.IEnumerable).IsAssignableFrom(typeof(TProperty))))
+                throw new ArgumentException($"{Name}类型具有多重性,取值器必须返回集合类型.");
             //创建一个委托取值器
             var valueGetter = new DelegateValueGetter<TStructural, TProperty>(getValue);
-            return HasValueGetter(valueGetter);
-        }
-
-        /// <summary>
-        ///     使用一个能够获取类型元素的值且返回值为对象序列的委托为具备多重性的类型元素创建取值器。
-        ///     注：当元素不具备多重性时，该方法将引发异常。
-        /// </summary>
-        /// <typeparam name="TProperty">表示元素的类型。对于属性，它表示属性值类型；对于关联引用，它表示关联类型；对于关联端，它表示关联端的类型。</typeparam>
-        /// <param name="getValue">获取元素值的委托。</param>
-        public TConfiguration HasValueGetter<TProperty>(Func<TStructural, IEnumerable<TProperty>> getValue)
-        {
-            if (!IsMultiple) throw new ArgumentException($"{Name}类型的设值器为单一性,不能设置多重设值器.");
-            //创建一个委托取值器
-            var valueGetter = new DelegateValueGetter<TStructural, IEnumerable<TProperty>>(getValue);
             return HasValueGetter(valueGetter);
         }
 
