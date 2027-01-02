@@ -11,6 +11,7 @@ using System;
 using System.Collections;
 using System.Linq;
 using System.Linq.Expressions;
+using Obase.Core.Common;
 using Obase.Core.Odm;
 
 namespace Obase.Core.Query
@@ -80,7 +81,10 @@ namespace Obase.Core.Query
             var methodName = node.Method.Name;
             //参数集合
             var arguments = node.Arguments.Skip(1)
-                .Select(p => p.NodeType == ExpressionType.Quote ? ((UnaryExpression)p).Operand : p).ToList();
+                .Select(p => p.NodeType == ExpressionType.Quote ? ((UnaryExpression)p).Operand : p)
+                //将 lambda 中以 Invoke 调用内联 Lambda 的写法归一化为内联后的表达式，保证后续可翻译为 SQL
+                .Select(p => p is LambdaExpression lambda ? LambdaInvocationNormalizer.Normalize(lambda) : p)
+                .ToList();
             //根据方法名和参数数量，确定查询运算。
             switch (methodName)
             {

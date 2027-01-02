@@ -54,6 +54,14 @@ namespace Obase.Core.Common
                 throw new ArgumentNullException("合并表达参数异常,要合并的表达式均为空.", innerException: null);
             if ((first == null) ^ (second == null)) return first ?? second;
 
+            if (first.Parameters.Count != second.Parameters.Count)
+                throw new ArgumentException(
+                    $"待合并的两个表达式参数数量不一致：左侧{first.Parameters.Count}个，右侧{second.Parameters.Count}个。");
+            for (var i = 0; i < first.Parameters.Count; i++)
+                if (first.Parameters[i].Type != second.Parameters[i].Type)
+                    throw new ArgumentException(
+                        $"待合并的两个表达式第{i + 1}个参数类型不一致：左侧{first.Parameters[i].Type}，右侧{second.Parameters[i].Type}。");
+
             var map = first.Parameters.Select((fPar, i) => new { fPar, sPar = second.Parameters[i] })
                 .ToDictionary(p => p.sPar, p => p.fPar);
             var secondBody = ParameterRebinder.ReplaceParameters(map, second.Body);

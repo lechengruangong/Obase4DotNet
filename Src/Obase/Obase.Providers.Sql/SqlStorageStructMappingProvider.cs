@@ -356,6 +356,7 @@ namespace Obase.Providers.Sql
             foreach (var field in fields)
             {
                 string sql;
+                var parameters = new List<IDataParameter>();
                 switch (_executor?.SourceType)
                 {
                     case EDataSource.Oracle:
@@ -363,16 +364,30 @@ namespace Obase.Providers.Sql
                     case EDataSource.Other:
                         throw new ArgumentException($"结构映射暂不支持{_executor?.SourceType}");
                     case EDataSource.SqlServer:
-                        sql = $"SELECT TOP 1 [{tableName}].[{field.Name}] FROM [{tableName}]";
+                        //使用 sys.columns 元数据查询，表名和字段名均作为参数值绑定
+                        sql = "SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(@tableName) AND name = @fieldName";
+                        parameters.Add(CreateParameter("@tableName", tableName));
+                        parameters.Add(CreateParameter("@fieldName", field.Name));
                         break;
                     case EDataSource.MySql:
-                        sql = $"SELECT `{tableName}`.`{field.Name}` FROM `{tableName}` LIMIT 0,0";
+                        //使用 information_schema 元数据查询，表名和字段名均作为参数值绑定
+                        sql =
+                            "SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ?tableName AND column_name = ?fieldName LIMIT 1";
+                        parameters.Add(CreateParameter("?tableName", tableName));
+                        parameters.Add(CreateParameter("?fieldName", field.Name));
                         break;
                     case EDataSource.Sqlite:
-                        sql = $"SELECT `{tableName}`.`{field.Name}` FROM `{tableName}` LIMIT 0,0";
+                        //使用可参数化的表值函数 pragma_table_info 查询字段
+                        sql = "SELECT 1 FROM pragma_table_info($tableName) WHERE name = $fieldName COLLATE NOCASE LIMIT 1";
+                        parameters.Add(CreateParameter("$tableName", tableName));
+                        parameters.Add(CreateParameter("$fieldName", field.Name));
                         break;
                     case EDataSource.PostgreSql:
-                        sql = $"SELECT \"{tableName}\".\"{field.Name}\" FROM \"{tableName}\" LIMIT 0 OFFSET 0";
+                        //查询可见表/视图的属性，排除已删除或系统属性
+                        sql =
+                            "SELECT 1 FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE c.relname = @tableName AND a.attname = @fieldName AND a.attnum > 0 AND NOT a.attisdropped AND pg_table_is_visible(c.oid) LIMIT 1";
+                        parameters.Add(CreateParameter("@tableName", tableName));
+                        parameters.Add(CreateParameter("@fieldName", field.Name));
                         break;
                     default:
                         throw new ArgumentOutOfRangeException($"未知的数据源类型{_executor?.SourceType}");
@@ -381,9 +396,11 @@ namespace Obase.Providers.Sql
                 IDataReader reader = null;
                 try
                 {
-                    reader = _executor.ExecuteReader(sql, Array.Empty<IDataParameter>());
-                    if (reader.Read())
+                    reader = _executor.ExecuteReader(sql, parameters.ToArray());
+                    if (!reader.Read())
                     {
+                        //无行表示字段缺失
+                        lack.Add(field);
                         //字段长度无法查询
                         //shorter.Add(filed)
                     }
@@ -512,6 +529,7 @@ namespace Obase.Providers.Sql
         public bool TableExist(string name)
         {
             string sql;
+            var parameters = new List<IDataParameter>();
             switch (_executor.SourceType)
             {
                 case EDataSource.Oracle:
@@ -519,29 +537,48 @@ namespace Obase.Providers.Sql
                 case EDataSource.Other:
                     throw new ArgumentException($"结构映射暂不支持{_executor.SourceType}");
                 case EDataSource.SqlServer:
-                    sql = $"SELECT TOP 1 1 FROM [{name}]";
+                    //使用 sys.objects 元数据查询，表名作为参数值绑定；U=用户表 V=视图
+                    sql = "SELECT TOP 1 1 FROM sys.objects WHERE object_id = OBJECT_ID(@tableName) AND type IN ('U','V')";
+                    parameters.Add(CreateParameter("@tableName", name));
                     break;
                 case EDataSource.MySql:
-                    sql = $"SELECT 1 FROM `{name}` LIMIT 0,1";
+                    //使用 information_schema 元数据查询当前数据库内的表和视图
+                    sql =
+                        "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?tableName LIMIT 1";
+                    parameters.Add(CreateParameter("?tableName", name));
                     break;
                 case EDataSource.Sqlite:
-                    sql = $"SELECT 1 FROM `{name}` LIMIT 0,1";
+                    //同时查询 main 与 temp 中的表和视图，表名大小写不敏感
+                    sql =
+                        "SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name = $tableName COLLATE NOCASE UNION ALL SELECT 1 FROM sqlite_temp_master WHERE type IN ('table','view') AND name = $tempTableName COLLATE NOCASE LIMIT 1";
+                    parameters.Add(CreateParameter("$tableName", name));
+                    parameters.Add(CreateParameter("$tempTableName", name));
                     break;
                 case EDataSource.PostgreSql:
-                    sql = $"SELECT 1 FROM \"{name}\"  LIMIT 0 OFFSET 1";
+                    //通过 pg_table_is_visible 保持与非限定表名查询相同的 search_path 可见性语义
+                    sql =
+                        "SELECT 1 FROM pg_class c WHERE c.relname = @tableName AND c.relkind IN ('r','p','v','m','f') AND pg_table_is_visible(c.oid) LIMIT 1";
+                    parameters.Add(CreateParameter("@tableName", name));
                     break;
                 default:
                     throw new ArgumentOutOfRangeException($"未知的数据源类型{_executor.SourceType}");
             }
 
+            IDataReader reader = null;
             try
             {
-                _executor.ExecuteScalar(sql, Array.Empty<IDataParameter>());
-                return true;
+                reader = _executor.ExecuteReader(sql, parameters.ToArray());
+                return reader.Read();
             }
             catch
             {
                 return false;
+            }
+            finally
+            {
+                reader?.Close();
+                reader?.Dispose();
+                _executor?.CloseConnection();
             }
         }
 
