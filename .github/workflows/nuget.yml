@@ -76,6 +76,9 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Disable C# compiler problem matcher
+        run: echo "::remove-matcher owner=csc::"
+
       # MySQL / PostgreSQL 的库由容器环境变量创建，SqlServer 需要单独建库
       # 用同镜像里的 sqlcmd 连宿主机端口，避免在 runner 上安装 mssql-tools
       - name: Create SqlServer database
@@ -144,6 +147,9 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
+
+      - name: Disable C# compiler problem matcher
+        run: echo "::remove-matcher owner=csc::"
 
       - name: Restore NuGet packages
         run: dotnet restore
